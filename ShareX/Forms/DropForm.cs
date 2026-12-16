@@ -25,6 +25,7 @@
 #endregion License Information (GPL v3)
 
 using ShareX.HelpersLib;
+using ShareX.Platform;
 using ShareX.Properties;
 using System;
 using System.Drawing;
@@ -109,7 +110,7 @@ namespace ShareX
         {
             if (e.Button == MouseButtons.Left)
             {
-                NativeMethods.ReleaseCapture();
+                PlatformServices.Current.Windows.ReleaseMouseCapture();
                 NativeMethods.SendMessage(Handle, (uint)WindowsMessages.NCLBUTTONDOWN, (IntPtr)WindowHitTestRegions.HTCAPTION, IntPtr.Zero);
             }
         }

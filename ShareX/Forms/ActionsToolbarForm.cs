@@ -25,6 +25,7 @@
 #endregion License Information (GPL v3)
 
 using ShareX.HelpersLib;
+using ShareX.Platform;
 using ShareX.Properties;
 using System;
 using System.Collections.Generic;
@@ -404,7 +405,7 @@ namespace ShareX
         {
             if (e.Button == MouseButtons.Left && !Program.Settings.ActionsToolbarLockPosition)
             {
-                NativeMethods.ReleaseCapture();
+                PlatformServices.Current.Windows.ReleaseMouseCapture();
                 Message message = Message.Create(Handle, (int)WindowsMessages.SYSCOMMAND, new IntPtr(NativeConstants.MOUSE_MOVE), IntPtr.Zero);
                 DefWndProc(ref message);
             }

@@ -48,7 +48,27 @@ namespace ShareX.HelpersLib
 
         public string ClassName => PlatformServices.Current.WindowManagement.GetDetails(Handle.ToInt64())?.ClassName;
 
-        public Process Process => NativeMethods.GetProcessByWindowHandle(Handle);
+        public Process Process
+        {
+            get
+            {
+                int processId = ProcessId;
+
+                if (processId > 0)
+                {
+                    try
+                    {
+                        return Process.GetProcessById(processId);
+                    }
+                    catch (Exception e)
+                    {
+                        DebugHelper.WriteException(e);
+                    }
+                }
+
+                return null;
+            }
+        }
 
         public string ProcessName => PlatformServices.Current.WindowManagement.GetDetails(Handle.ToInt64())?.ProcessName;
 

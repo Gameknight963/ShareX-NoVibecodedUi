@@ -25,6 +25,7 @@
 #endregion License Information (GPL v3)
 
 using ShareX.HelpersLib;
+using ShareX.Platform;
 using ShareX.ScreenCaptureLib.Properties;
 using System;
 using System.Drawing;
@@ -1316,7 +1317,7 @@ namespace ShareX.ScreenCaptureLib
         {
             if (e.Button == MouseButtons.Left)
             {
-                NativeMethods.ReleaseCapture();
+                PlatformServices.Current.Windows.ReleaseMouseCapture();
                 NativeMethods.DefWindowProc(menuForm.Handle, (uint)WindowsMessages.SYSCOMMAND, (UIntPtr)NativeConstants.MOUSE_MOVE, IntPtr.Zero);
             }
             else if (e.Button == MouseButtons.Right)

@@ -25,6 +25,7 @@
 #endregion License Information (GPL v3)
 
 using ShareX.HelpersLib.Properties;
+using ShareX.Platform;
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -47,7 +48,7 @@ namespace ShareX.HelpersLib
 
                 if (form.WindowState == FormWindowState.Minimized)
                 {
-                    NativeMethods.ShowWindow(form.Handle, (int)WindowShowStyle.Restore);
+                    PlatformServices.Current.Windows.RestoreWindow(form.Handle.ToInt64());
                 }
 
                 form.Activate();

@@ -25,6 +25,7 @@
 #endregion License Information (GPL v3)
 
 using ShareX.HelpersLib.Properties;
+using ShareX.Platform;
 using System;
 using System.Text;
 using System.Windows.Forms;
@@ -49,7 +50,7 @@ namespace ShareX.HelpersLib
             if (!ActivateWindow)
             {
                 WindowState = FormWindowState.Minimized;
-                NativeMethods.FlashWindowEx(this, 10);
+                PlatformServices.Current.Windows.RequestAttention(Handle.ToInt64(), 10);
             }
 
             Text = Resources.UpdateMessageBox_UpdateMessageBox_update_is_available;

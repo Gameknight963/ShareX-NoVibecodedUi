@@ -263,7 +263,7 @@ namespace ShareX
         private void Panel_MouseEnter(object sender, EventArgs e)
         {
             // Workaround to handle mouse wheel scrolling in Windows 7
-            if (NativeMethods.GetForegroundWindow() == ParentForm.Handle && !flpMain.Focused)
+            if (PlatformServices.Current.Windows.GetActiveWindowHandle() == ParentForm.Handle.ToInt64() && !flpMain.Focused)
             {
                 flpMain.Focus();
             }

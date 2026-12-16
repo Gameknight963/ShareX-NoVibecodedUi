@@ -2620,7 +2620,7 @@ namespace ShareX
                 }
                 else
                 {
-                    NativeMethods.SetForegroundWindow(cmsTray.Handle);
+                    PlatformServices.Current.Windows.ActivateWindow(cmsTray.Handle.ToInt64());
                     cmsTray.Show(Cursor.Position);
                 }
             }
