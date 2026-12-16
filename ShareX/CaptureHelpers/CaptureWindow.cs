@@ -25,6 +25,7 @@
 #endregion License Information (GPL v3)
 
 using ShareX.HelpersLib;
+using ShareX.Platform;
 using System;
 using System.Threading;
 
@@ -51,7 +52,7 @@ namespace ShareX
 
             if (windowInfo.IsMinimized)
             {
-                windowInfo.Restore();
+                PlatformServices.Current.Windows.RestoreWindow(WindowHandle.ToInt64());
                 Thread.Sleep(250);
             }
 

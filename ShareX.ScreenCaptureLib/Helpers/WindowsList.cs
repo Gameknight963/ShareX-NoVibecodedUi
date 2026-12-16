@@ -25,6 +25,7 @@
 #endregion License Information (GPL v3)
 
 using ShareX.HelpersLib;
+using ShareX.Platform;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -35,7 +36,6 @@ namespace ShareX.ScreenCaptureLib
     {
         public List<IntPtr> IgnoreWindows { get; set; }
 
-        private string[] ignoreList = new string[] { "Progman", "Button" };
         private List<WindowInfo> windows;
 
         public WindowsList()
@@ -58,27 +58,19 @@ namespace ShareX.ScreenCaptureLib
 
         public List<WindowInfo> GetVisibleWindowsList()
         {
-            List<WindowInfo> windows = GetWindowsList();
+            List<WindowInfo> result = new();
 
-            return windows.Where(IsValidWindow).ToList();
-        }
-
-        private bool IsValidWindow(WindowInfo window)
-        {
-            return window != null && window.IsVisible && !window.IsCloaked && !string.IsNullOrEmpty(window.Text) &&
-                IsClassNameAllowed(window) && window.Rectangle.IsValid();
-        }
-
-        private bool IsClassNameAllowed(WindowInfo window)
-        {
-            string className = window.ClassName;
-
-            if (!string.IsNullOrEmpty(className))
+            foreach (PlatformWindow window in PlatformServices.Current.Windows.GetWindows())
             {
-                return ignoreList.All(ignore => !className.Equals(ignore, StringComparison.OrdinalIgnoreCase));
+                IntPtr handle = new(window.Handle);
+
+                if (!IgnoreWindows.Contains(handle))
+                {
+                    result.Add(new(handle));
+                }
             }
 
-            return true;
+            return result;
         }
 
         private bool EvalWindows(IntPtr hWnd, IntPtr lParam)

@@ -138,7 +138,7 @@ namespace ShareX.HelpersLib
         {
             get
             {
-                return ExStyle.HasFlag(WindowStyles.WS_EX_TOPMOST);
+                return PlatformServices.Current.WindowManagement.GetDetails(Handle.ToInt64())?.IsTopMost == true;
             }
             set
             {
