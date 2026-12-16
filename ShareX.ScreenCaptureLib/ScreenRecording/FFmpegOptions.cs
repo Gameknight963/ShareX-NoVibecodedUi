@@ -25,6 +25,7 @@
 #endregion License Information (GPL v3)
 
 using ShareX.HelpersLib;
+using ShareX.Platform;
 using System;
 
 namespace ShareX.ScreenCaptureLib
@@ -76,7 +77,7 @@ namespace ShareX.ScreenCaptureLib
                     return FileHelpers.GetAbsolutePath(CLIPath);
                 }
 
-                return FileHelpers.GetAbsolutePath("ffmpeg.exe");
+                return PlatformServices.Current.ScreenRecording.GetDefaultFFmpegPath(AppContext.BaseDirectory);
             }
         }
 
