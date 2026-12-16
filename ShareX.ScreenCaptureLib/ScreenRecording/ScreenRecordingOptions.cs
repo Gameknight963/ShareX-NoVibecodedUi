@@ -386,29 +386,38 @@ namespace ShareX.ScreenCaptureLib
         private void AppendPlatformInput(StringBuilder args)
         {
             IScreenRecordingService recording = PlatformServices.Current.ScreenRecording;
-            FFmpegVideoInput video = recording.CreateVideoInput(CreatePlatformRequest());
-            FFmpegAudioInput audio = FFmpeg.IsAudioSourceSelected
-                ? recording.CreateAudioInput(FFmpeg.AudioSource, video.UsesWallclockTimestamps)
-                : null;
-
             DisposeVideoSource();
+            FFmpegVideoInput video = recording.CreateVideoInput(CreatePlatformRequest());
             pendingVideoSource = video.Source;
-            if (audio != null)
+
+            try
             {
-                args.Append(video.InputArguments).Append(' ');
-                args.Append(audio.InputArguments).Append(' ');
-                if (audio.AudioFilters.Count > 0) args.Append($"-af \"{string.Join(",", audio.AudioFilters)}\" ");
-            }
-            else
-            {
-                if (FFmpeg.IsAudioSourceSelected)
+                FFmpegAudioInput audio = FFmpeg.IsAudioSourceSelected
+                    ? recording.CreateAudioInput(FFmpeg.AudioSource, video.UsesWallclockTimestamps)
+                    : null;
+
+                if (audio != null)
                 {
-                    AppendInputDevice(args, "dshow", true);
-                    args.Append($"-i audio={Helpers.EscapeCLIText(FFmpeg.AudioSource)} ");
+                    args.Append(video.InputArguments).Append(' ');
+                    args.Append(audio.InputArguments).Append(' ');
+                    if (audio.AudioFilters.Count > 0) args.Append($"-af \"{string.Join(",", audio.AudioFilters)}\" ");
                 }
-                args.Append(video.InputArguments).Append(' ');
+                else
+                {
+                    if (FFmpeg.IsAudioSourceSelected)
+                    {
+                        AppendInputDevice(args, "dshow", true);
+                        args.Append($"-i audio={Helpers.EscapeCLIText(FFmpeg.AudioSource)} ");
+                    }
+                    args.Append(video.InputArguments).Append(' ');
+                }
+                if (video.VideoFilters.Count > 0) args.Append($"-vf \"{string.Join(",", video.VideoFilters)}\" ");
             }
-            if (video.VideoFilters.Count > 0) args.Append($"-vf \"{string.Join(",", video.VideoFilters)}\" ");
+            catch
+            {
+                DisposeVideoSource();
+                throw;
+            }
         }
 
         private void AppendInputDevice(StringBuilder args, string inputDevice, bool audioSource)
