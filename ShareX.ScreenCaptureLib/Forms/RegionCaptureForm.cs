@@ -1557,12 +1557,11 @@ namespace ShareX.ScreenCaptureLib
             }
             else if (Result == RegionResult.Monitor)
             {
-                Screen[] screens = Screen.AllScreens;
+                Rectangle[] screens = CaptureHelpers.GetScreenBoundsList();
 
                 if (MonitorIndex < screens.Length)
                 {
-                    Screen screen = screens[MonitorIndex];
-                    Rectangle screenRect = RectangleToClient(screen.Bounds);
+                    Rectangle screenRect = RectangleToClient(screens[MonitorIndex]);
 
                     using (Bitmap bmp = ShapeManager.RenderOutputImage(Canvas))
                     {
@@ -1613,12 +1612,11 @@ namespace ShareX.ScreenCaptureLib
             }
             else if (Result == RegionResult.Monitor)
             {
-                Screen[] screens = Screen.AllScreens;
+                Rectangle[] screens = CaptureHelpers.GetScreenBoundsList();
 
                 if (MonitorIndex < screens.Length)
                 {
-                    Screen screen = screens[MonitorIndex];
-                    rect = screen.Bounds;
+                    rect = screens[MonitorIndex];
                 }
             }
             else if (Result == RegionResult.ActiveMonitor)

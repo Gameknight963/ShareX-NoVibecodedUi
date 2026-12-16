@@ -72,7 +72,7 @@ namespace ShareX
 
             backgroundImage = DrawDropImage(DropSize);
 
-            Location = Helpers.GetPosition(DropAlignment, DropOffset, Screen.PrimaryScreen.WorkingArea, backgroundImage.Size);
+            Location = Helpers.GetPosition(DropAlignment, DropOffset, CaptureHelpers.GetPrimaryScreenWorkingArea(), backgroundImage.Size);
 
             SelectBitmap(backgroundImage, DropOpacity);
         }

@@ -953,12 +953,12 @@ namespace ShareX.ScreenCaptureLib
                 tsmiMonitorCapture.Image = Resources.monitor_window;
                 tsddbCapture.DropDownItems.Add(tsmiMonitorCapture);
 
-                Screen[] screens = Screen.AllScreens;
+                Rectangle[] screens = CaptureHelpers.GetScreenBoundsList();
 
                 for (int i = 0; i < screens.Length; i++)
                 {
-                    Screen screen = screens[i];
-                    ToolStripMenuItem tsmi = new ToolStripMenuItem($"{screen.Bounds.Width}x{screen.Bounds.Height}");
+                    Rectangle screen = screens[i];
+                    ToolStripMenuItem tsmi = new ToolStripMenuItem($"{screen.Width}x{screen.Height}");
                     tsmi.ShortcutKeyDisplayString = (i + 1).ToString();
                     int index = i;
                     tsmi.Click += (sender, e) =>

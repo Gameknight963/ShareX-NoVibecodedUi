@@ -70,9 +70,25 @@ namespace ShareX.HelpersLib
 
         public static Rectangle GetPrimaryScreenBounds()
         {
-            IReadOnlyList<ScreenInfo> screens = PlatformServices.Current.ScreenCapture.GetScreens();
-            ScreenInfo screen = screens.FirstOrDefault(item => item.IsPrimary) ?? screens.FirstOrDefault();
+            ScreenInfo screen = GetPrimaryScreen();
             return screen != null ? ToRectangle(screen.Bounds) : Rectangle.Empty;
+        }
+
+        public static Rectangle GetPrimaryScreenWorkingArea()
+        {
+            ScreenInfo screen = GetPrimaryScreen();
+            return screen != null ? ToRectangle(screen.WorkingArea) : Rectangle.Empty;
+        }
+
+        public static Rectangle[] GetScreenBoundsList()
+        {
+            return PlatformServices.Current.ScreenCapture.GetScreens().Select(screen => ToRectangle(screen.Bounds)).ToArray();
+        }
+
+        private static ScreenInfo GetPrimaryScreen()
+        {
+            IReadOnlyList<ScreenInfo> screens = PlatformServices.Current.ScreenCapture.GetScreens();
+            return screens.FirstOrDefault(screen => screen.IsPrimary) ?? screens.FirstOrDefault();
         }
 
         private static ScreenInfo GetScreenForRectangle(Rectangle area)

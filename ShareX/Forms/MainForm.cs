@@ -1226,7 +1226,7 @@ namespace ShareX
             tsmiWindow.Invalidate();
 
             tsmiMonitor.DropDownItems.Clear();
-            Screen[] screens = Screen.AllScreens;
+            Rectangle[] screens = CaptureHelpers.GetScreenBoundsList();
 
             if (screens != null && screens.Length > 0)
             {
@@ -1234,10 +1234,10 @@ namespace ShareX
 
                 for (int i = 0; i < items.Length; i++)
                 {
-                    Screen screen = screens[i];
-                    string text = string.Format("{0}. {1}x{2}", i + 1, screen.Bounds.Width, screen.Bounds.Height);
+                    Rectangle screen = screens[i];
+                    string text = string.Format("{0}. {1}x{2}", i + 1, screen.Width, screen.Height);
                     ToolStripMenuItem tsmi = new ToolStripMenuItem(text);
-                    tsmi.Tag = screen.Bounds;
+                    tsmi.Tag = screen;
                     tsmi.Click += handlerMonitor;
                     items[i] = tsmi;
                 }

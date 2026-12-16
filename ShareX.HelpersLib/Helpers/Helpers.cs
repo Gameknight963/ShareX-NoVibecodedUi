@@ -922,8 +922,19 @@ namespace ShareX.HelpersLib
 
         public static void LockCursorToWindow(Form form)
         {
-            form.Activated += (sender, e) => Cursor.Clip = form.Bounds;
-            form.Deactivate += (sender, e) => Cursor.Clip = Rectangle.Empty;
+            form.Activated += CursorLockWindow_Activated;
+            form.Deactivate += CursorLockWindow_Deactivate;
+        }
+
+        private static void CursorLockWindow_Activated(object sender, EventArgs e)
+        {
+            Form form = (Form)sender;
+            PlatformServices.Current.Windows.ConfineCursor(form.Handle.ToInt64());
+        }
+
+        private static void CursorLockWindow_Deactivate(object sender, EventArgs e)
+        {
+            PlatformServices.Current.Windows.ReleaseCursorConfinement();
         }
 
         public static bool IsDefaultSettings<T>(IEnumerable<T> current, IEnumerable<T> source, Func<T, T, bool> predicate)

@@ -138,7 +138,7 @@ namespace ShareX
             buffer = new Bitmap(Config.Size.Width, Config.Size.Height);
             gBuffer = Graphics.FromImage(buffer);
 
-            Point position = Helpers.GetPosition(Config.Placement, Config.Offset, Screen.PrimaryScreen.WorkingArea, Config.Size);
+            Point position = Helpers.GetPosition(Config.Placement, Config.Offset, CaptureHelpers.GetPrimaryScreenWorkingArea(), Config.Size);
 
             NativeMethods.SetWindowPos(Handle, (IntPtr)NativeConstants.HWND_TOPMOST, position.X, position.Y, Config.Size.Width, Config.Size.Height,
                 SetWindowPosFlags.SWP_NOACTIVATE);

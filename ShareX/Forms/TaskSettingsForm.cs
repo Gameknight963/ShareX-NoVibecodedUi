@@ -1319,7 +1319,7 @@ namespace ShareX
                 FPS = TaskSettings.CaptureSettings.ScreenRecordFPS,
                 Duration = TaskSettings.CaptureSettings.ScreenRecordFixedDuration ? TaskSettings.CaptureSettings.ScreenRecordDuration : 0,
                 OutputPath = "output.mp4",
-                CaptureArea = Screen.PrimaryScreen.Bounds,
+                CaptureArea = CaptureHelpers.GetPrimaryScreenBounds(),
                 DrawCursor = TaskSettings.CaptureSettings.ScreenRecordShowCursor
             };
 
