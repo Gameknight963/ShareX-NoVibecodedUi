@@ -25,6 +25,7 @@
 #endregion License Information (GPL v3)
 
 using ShareX.HelpersLib;
+using ShareX.Platform;
 using System;
 using System.Drawing;
 
@@ -77,8 +78,9 @@ namespace ShareX
         {
             if (windowInfo != null)
             {
-                WindowTitle = windowInfo.Text;
-                ProcessName = windowInfo.ProcessName;
+                WindowDetails details = PlatformServices.Current.WindowManagement.GetDetails(windowInfo.Handle.ToInt64());
+                WindowTitle = string.IsNullOrEmpty(details?.Title) ? null : details.Title;
+                ProcessName = details?.ProcessName;
             }
         }
 

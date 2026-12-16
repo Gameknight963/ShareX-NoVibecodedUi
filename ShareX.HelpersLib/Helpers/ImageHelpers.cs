@@ -1077,7 +1077,7 @@ namespace ShareX.HelpersLib
             return bmp;
         }
 
-        public static bool CompareImages(Bitmap bmp1, Bitmap bmp2)
+        public static unsafe bool CompareImages(Bitmap bmp1, Bitmap bmp2)
         {
             if (bmp1 != null && bmp2 != null && bmp1.Width == bmp2.Width && bmp1.Height == bmp2.Height)
             {
@@ -1086,7 +1086,9 @@ namespace ShareX.HelpersLib
 
                 try
                 {
-                    return NativeMethods.memcmp(bd1.Scan0, bd2.Scan0, bd1.Stride * bmp1.Height) == 0;
+                    ReadOnlySpan<byte> pixels1 = new(bd1.Scan0.ToPointer(), bd1.Stride * bmp1.Height);
+                    ReadOnlySpan<byte> pixels2 = new(bd2.Scan0.ToPointer(), bd2.Stride * bmp2.Height);
+                    return pixels1.SequenceEqual(pixels2);
                 }
                 finally
                 {
