@@ -26,7 +26,6 @@
 
 using ShareX.HelpersLib;
 using ShareX.ImageEffectsLib;
-using ShareX.Platform;
 using ShareX.Properties;
 using ShareX.ScreenCaptureLib;
 using ShareX.UploadersLib;
@@ -317,7 +316,7 @@ namespace ShareX
                     // Register for restart. This allows our application to automatically restart when it is installing an update from the Store.
                     // Also allows it to restart if it gets terminated for other reasons (see description of ENDSESSION_CLOSEAPP).
                     // Add the silent switch to avoid ShareX popping up in front of the user when the application restarts.
-                    PlatformServices.Current.Session.RegisterRestart("-silent");
+                    NativeMethods.RegisterApplicationRestart("-silent", 0);
                 }
                 m.Result = new IntPtr(1); // "Applications should respect the user's intentions and return TRUE."
             }

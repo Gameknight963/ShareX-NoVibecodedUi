@@ -26,9 +26,9 @@
 
 using Microsoft.VisualBasic.FileIO;
 using ShareX.HelpersLib.Properties;
-using ShareX.Platform;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -257,7 +257,17 @@ namespace ShareX.HelpersLib
             {
                 try
                 {
-                    if (!PlatformServices.Current.Shell.OpenPath(filePath)) return false;
+                    using (Process process = new Process())
+                    {
+                        ProcessStartInfo psi = new ProcessStartInfo()
+                        {
+                            FileName = filePath,
+                            UseShellExecute = true
+                        };
+
+                        process.StartInfo = psi;
+                        process.Start();
+                    }
 
                     DebugHelper.WriteLine("File opened: " + filePath);
 
@@ -281,14 +291,24 @@ namespace ShareX.HelpersLib
         {
             if (!string.IsNullOrEmpty(folderPath) && Directory.Exists(folderPath))
             {
-                if (!Path.EndsInDirectorySeparator(folderPath))
+                if (!folderPath.EndsWith(@"\"))
                 {
-                    folderPath += Path.DirectorySeparatorChar;
+                    folderPath += @"\";
                 }
 
                 try
                 {
-                    if (!PlatformServices.Current.Shell.OpenPath(folderPath)) return false;
+                    using (Process process = new Process())
+                    {
+                        ProcessStartInfo psi = new ProcessStartInfo()
+                        {
+                            FileName = folderPath,
+                            UseShellExecute = true
+                        };
+
+                        process.StartInfo = psi;
+                        process.Start();
+                    }
 
                     DebugHelper.WriteLine("Folder opened: " + folderPath);
 
@@ -314,7 +334,7 @@ namespace ShareX.HelpersLib
             {
                 try
                 {
-                    if (!PlatformServices.Current.Shell.RevealInFileManager(filePath)) return false;
+                    NativeMethods.OpenFolderAndSelectFile(filePath);
 
                     DebugHelper.WriteLine("Folder opened with file: " + filePath);
 

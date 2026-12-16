@@ -25,7 +25,6 @@
 #endregion License Information (GPL v3)
 
 using Newtonsoft.Json;
-using ShareX.Platform;
 using System;
 using System.Collections.Generic;
 using System.Collections.Specialized;
@@ -53,40 +52,41 @@ namespace ShareX.HelpersLib
         {
             if (!string.IsNullOrEmpty(url))
             {
-                Task.Run(() => OpenURLInternal(url));
-            }
-        }
-
-        private static void OpenURLInternal(string url)
-        {
-            try
-            {
-                if (!IsValidURL(url))
+                Task.Run(() =>
                 {
-                    throw new Exception("Invalid URL.");
-                }
-
-                if (!string.IsNullOrEmpty(HelpersOptions.BrowserPath))
-                {
-                    ProcessStartInfo startInfo = new()
+                    try
                     {
-                        FileName = HelpersOptions.BrowserPath,
-                        Arguments = url,
-                        UseShellExecute = true
-                    };
-                    using Process process = Process.Start(startInfo);
-                }
-                else if (!PlatformServices.Current.Shell.OpenUrl(url))
-                {
-                    DebugHelper.WriteLine($"OpenURL({url}) failed.");
-                    return;
-                }
+                        if (!IsValidURL(url))
+                        {
+                            throw new Exception("Invalid URL.");
+                        }
 
-                DebugHelper.WriteLine("URL opened: " + url);
-            }
-            catch (Exception e)
-            {
-                DebugHelper.WriteException(e, $"OpenURL({url}) failed");
+                        using (Process process = new Process())
+                        {
+                            ProcessStartInfo psi = new ProcessStartInfo();
+                            psi.UseShellExecute = true;
+
+                            if (!string.IsNullOrEmpty(HelpersOptions.BrowserPath))
+                            {
+                                psi.FileName = HelpersOptions.BrowserPath;
+                                psi.Arguments = url;
+                            }
+                            else
+                            {
+                                psi.FileName = url;
+                            }
+
+                            process.StartInfo = psi;
+                            process.Start();
+                        }
+
+                        DebugHelper.WriteLine("URL opened: " + url);
+                    }
+                    catch (Exception e)
+                    {
+                        DebugHelper.WriteException(e, $"OpenURL({url}) failed");
+                    }
+                });
             }
         }
 

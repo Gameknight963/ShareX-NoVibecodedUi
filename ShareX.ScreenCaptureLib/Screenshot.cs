@@ -25,10 +25,9 @@
 #endregion License Information (GPL v3)
 
 using ShareX.HelpersLib;
-using ShareX.Platform;
 using System;
 using System.Drawing;
-using System.IO;
+using System.Drawing.Imaging;
 
 namespace ShareX.ScreenCaptureLib
 {
@@ -45,74 +44,129 @@ namespace ShareX.ScreenCaptureLib
         {
             if (RemoveOutsideScreenArea)
             {
-                rect = Rectangle.Intersect(CaptureHelpers.GetScreenBounds(), rect);
+                Rectangle bounds = CaptureHelpers.GetScreenBounds();
+                rect = Rectangle.Intersect(bounds, rect);
             }
 
-            if (rect.Width <= 0 || rect.Height <= 0) return null;
-
-            ScreenCaptureRequest request = new()
-            {
-                Mode = ScreenCaptureMode.Region,
-                Region = new(rect.X, rect.Y, rect.Width, rect.Height),
-                IncludeCursor = CaptureCursor,
-                ClipToScreens = RemoveOutsideScreenArea
-            };
-            return Capture(request);
+            return CaptureRectangleNative(rect, CaptureCursor);
         }
 
         public Bitmap CaptureFullscreen()
         {
-            return CaptureRectangle(CaptureHelpers.GetScreenBounds());
+            Rectangle bounds = CaptureHelpers.GetScreenBounds();
+
+            return CaptureRectangle(bounds);
         }
 
         public Bitmap CaptureWindow(IntPtr handle)
         {
-            return CaptureWindow(handle, false);
-        }
-
-        private Bitmap CaptureWindow(IntPtr handle, bool transparent)
-        {
-            if (handle == IntPtr.Zero) return null;
-
-            ScreenCaptureRequest request = new()
+            if (handle.ToInt32() > 0)
             {
-                Mode = ScreenCaptureMode.Window,
-                WindowHandle = handle.ToInt64(),
-                IncludeCursor = CaptureCursor,
-                ClipToScreens = RemoveOutsideScreenArea,
-                Window = new()
+                Rectangle rect;
+
+                if (CaptureClientArea)
                 {
-                    ClientAreaOnly = !transparent && CaptureClientArea,
-                    Transparent = transparent,
-                    IncludeShadow = transparent && CaptureShadow,
-                    ShadowOffset = ShadowOffset,
-                    HideTaskbar = AutoHideTaskbar
+                    rect = NativeMethods.GetClientRect(handle);
                 }
-            };
-            return Capture(request);
+                else
+                {
+                    rect = CaptureHelpers.GetWindowRectangle(handle);
+                }
+
+                bool isTaskbarHide = false;
+
+                try
+                {
+                    if (AutoHideTaskbar)
+                    {
+                        isTaskbarHide = NativeMethods.SetTaskbarVisibilityIfIntersect(false, rect);
+                    }
+
+                    return CaptureRectangle(rect);
+                }
+                finally
+                {
+                    if (isTaskbarHide)
+                    {
+                        NativeMethods.SetTaskbarVisibility(true);
+                    }
+                }
+            }
+
+            return null;
         }
 
         public Bitmap CaptureActiveWindow()
         {
-            return CaptureWindow(new IntPtr(PlatformServices.Current.Windows.GetActiveWindowHandle()));
+            IntPtr handle = NativeMethods.GetForegroundWindow();
+
+            return CaptureWindow(handle);
         }
 
         public Bitmap CaptureActiveMonitor()
         {
-            return CaptureRectangle(CaptureHelpers.GetActiveScreenBounds());
+            Rectangle bounds = CaptureHelpers.GetActiveScreenBounds();
+
+            return CaptureRectangle(bounds);
         }
 
-        private static Bitmap Capture(ScreenCaptureRequest request)
+        private Bitmap CaptureRectangleNative(Rectangle rect, bool captureCursor = false)
         {
-            IScreenCaptureService capture = PlatformServices.Current.ScreenCapture;
-            if (!capture.Support.IsSupported) throw new NotSupportedException(capture.Support.Reason);
+            IntPtr handle = NativeMethods.GetDesktopWindow();
+            return CaptureRectangleNative(handle, rect, captureCursor);
+        }
 
-            ScreenCaptureResult result = capture.CaptureAsync(request).GetAwaiter().GetResult();
-            if (result.Pixels != null) return ImageHelpers.FromPixelBuffer(result.Pixels);
+        private Bitmap CaptureRectangleNative(IntPtr handle, Rectangle rect, bool captureCursor = false)
+        {
+            if (rect.Width == 0 || rect.Height == 0)
+            {
+                return null;
+            }
 
-            using MemoryStream stream = new(result.Png);
-            using Bitmap bitmap = new(stream);
-            return new(bitmap);
+            IntPtr hdcSrc = NativeMethods.GetWindowDC(handle);
+            IntPtr hdcDest = NativeMethods.CreateCompatibleDC(hdcSrc);
+            IntPtr hBitmap = NativeMethods.CreateCompatibleBitmap(hdcSrc, rect.Width, rect.Height);
+            IntPtr hOld = NativeMethods.SelectObject(hdcDest, hBitmap);
+            NativeMethods.BitBlt(hdcDest, 0, 0, rect.Width, rect.Height, hdcSrc, rect.X, rect.Y, CopyPixelOperation.SourceCopy | CopyPixelOperation.CaptureBlt);
+
+            if (captureCursor)
+            {
+                try
+                {
+                    CursorData cursorData = new CursorData();
+                    cursorData.DrawCursor(hdcDest, rect.Location);
+                }
+                catch (Exception e)
+                {
+                    DebugHelper.WriteException(e, "Cursor capture failed.");
+                }
+            }
+
+            NativeMethods.SelectObject(hdcDest, hOld);
+            NativeMethods.DeleteDC(hdcDest);
+            NativeMethods.ReleaseDC(handle, hdcSrc);
+            Bitmap bmp = Image.FromHbitmap(hBitmap);
+            NativeMethods.DeleteObject(hBitmap);
+
+            return bmp;
+        }
+
+        private Bitmap CaptureRectangleManaged(Rectangle rect)
+        {
+            if (rect.Width == 0 || rect.Height == 0)
+            {
+                return null;
+            }
+
+            Bitmap bmp = new Bitmap(rect.Width, rect.Height, PixelFormat.Format24bppRgb);
+
+            using (Graphics g = Graphics.FromImage(bmp))
+            {
+                // Managed can't use SourceCopy | CaptureBlt because of .NET bug
+                g.CopyFromScreen(rect.Location, Point.Empty, rect.Size, CopyPixelOperation.SourceCopy);
+            }
+
+            return bmp;
         }
     }
 }

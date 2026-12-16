@@ -25,7 +25,6 @@
 #endregion License Information (GPL v3)
 
 using ShareX.HelpersLib;
-using ShareX.Platform;
 using System;
 using System.Diagnostics;
 using System.Drawing;
@@ -110,7 +109,7 @@ namespace ShareX.ScreenCaptureLib
                     if (Options.AutoScrollTop)
                     {
                         InputHelpers.SendKeyPress(VirtualKeyCode.HOME);
-                        PlatformServices.Current.Input.ScrollWindow(selectedWindow.Handle.ToInt64(), WindowScrollCommand.Top);
+                        NativeMethods.SendMessage(selectedWindow.Handle, (int)WindowsMessages.VSCROLL, (int)ScrollBarCommands.SB_TOP, 0);
 
                         await Task.Delay(Options.ScrollDelay);
                     }
@@ -146,7 +145,7 @@ namespace ShareX.ScreenCaptureLib
                             case ScrollMethod.ScrollMessage:
                                 for (int i = 0; i < Options.ScrollAmount; i++)
                                 {
-                                    PlatformServices.Current.Input.ScrollWindow(selectedWindow.Handle.ToInt64(), WindowScrollCommand.LineDown);
+                                    NativeMethods.SendMessage(selectedWindow.Handle, (int)WindowsMessages.VSCROLL, (int)ScrollBarCommands.SB_LINEDOWN, 0);
                                 }
                                 break;
                         }
@@ -246,7 +245,7 @@ namespace ShareX.ScreenCaptureLib
             return await Task.Run(() => CombineImages(result, currentImage));
         }
 
-        private unsafe Bitmap CombineImages(Bitmap result, Bitmap currentImage)
+        private Bitmap CombineImages(Bitmap result, Bitmap currentImage)
         {
             if (result == null)
             {
@@ -282,9 +281,7 @@ namespace ShareX.ScreenCaptureLib
 
                 for (int i = 0; i <= ignoreBottomOffsetMax; i++)
                 {
-                    ReadOnlySpan<byte> resultRow = new((resultScan0Last - i * stride).ToPointer(), compareLength);
-                    ReadOnlySpan<byte> currentRow = new((currentImageScan0Last - i * stride).ToPointer(), compareLength);
-                    if (!resultRow.SequenceEqual(currentRow))
+                    if (NativeMethods.memcmp(resultScan0Last - i * stride, currentImageScan0Last - i * stride, compareLength) != 0)
                     {
                         ignoreBottomOffset += i;
                         break;
@@ -304,9 +301,7 @@ namespace ShareX.ScreenCaptureLib
 
                 for (int y = 0; currentImageY - y >= 0 && currentMatchCount < matchLimit; y++)
                 {
-                    ReadOnlySpan<byte> resultRow = new((resultScan0 + ((rectBottom - y) * stride)).ToPointer(), compareLength);
-                    ReadOnlySpan<byte> currentRow = new((currentImageScan0 + ((currentImageY - y) * stride)).ToPointer(), compareLength);
-                    if (resultRow.SequenceEqual(currentRow))
+                    if (NativeMethods.memcmp(resultScan0 + ((rectBottom - y) * stride), currentImageScan0 + ((currentImageY - y) * stride), compareLength) == 0)
                     {
                         currentMatchCount++;
                     }

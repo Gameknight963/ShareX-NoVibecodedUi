@@ -24,9 +24,7 @@
 
 #endregion License Information (GPL v3)
 
-using ShareX.Platform;
 using System;
-using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
@@ -37,102 +35,103 @@ namespace ShareX.HelpersLib
     {
         public static Rectangle GetScreenBounds()
         {
-            return CombineScreens(false);
+            return SystemInformation.VirtualScreen;
         }
 
         public static Rectangle GetScreenWorkingArea()
         {
-            return CombineScreens(true);
+            return Screen.AllScreens.Select(x => x.WorkingArea).Combine();
         }
 
-        private static Rectangle CombineScreens(bool workingArea)
+        private static Rectangle GetScreenBounds2()
         {
-            Rectangle result = Rectangle.Empty;
-            foreach (ScreenInfo screen in PlatformServices.Current.ScreenCapture.GetScreens())
+            Point topLeft = Point.Empty;
+            Point bottomRight = Point.Empty;
+
+            foreach (Screen screen in Screen.AllScreens)
             {
-                Rectangle bounds = ToRectangle(workingArea ? screen.WorkingArea : screen.Bounds);
-                if (!bounds.IsEmpty) result = result.IsEmpty ? bounds : Rectangle.Union(result, bounds);
+                if (screen.Bounds.X < topLeft.X) topLeft.X = screen.Bounds.X;
+                if (screen.Bounds.Y < topLeft.Y) topLeft.Y = screen.Bounds.Y;
+                if ((screen.Bounds.X + screen.Bounds.Width) > bottomRight.X) bottomRight.X = screen.Bounds.X + screen.Bounds.Width;
+                if ((screen.Bounds.Y + screen.Bounds.Height) > bottomRight.Y) bottomRight.Y = screen.Bounds.Y + screen.Bounds.Height;
             }
-            return result;
+
+            return new Rectangle(topLeft.X, topLeft.Y, bottomRight.X + Math.Abs(topLeft.X), bottomRight.Y + Math.Abs(topLeft.Y));
+        }
+
+        private static Rectangle GetScreenBounds3()
+        {
+            Point topLeft = Point.Empty;
+            Point bottomRight = Point.Empty;
+
+            foreach (Screen screen in Screen.AllScreens)
+            {
+                topLeft.X = Math.Min(topLeft.X, screen.Bounds.X);
+                topLeft.Y = Math.Min(topLeft.Y, screen.Bounds.Y);
+                bottomRight.X = Math.Max(bottomRight.X, screen.Bounds.Right);
+                bottomRight.Y = Math.Max(bottomRight.Y, screen.Bounds.Bottom);
+            }
+
+            return new Rectangle(topLeft.X, topLeft.Y, bottomRight.X + Math.Abs(topLeft.X), bottomRight.Y + Math.Abs(topLeft.Y));
+        }
+
+        private static Rectangle GetScreenBounds4()
+        {
+            return Screen.AllScreens.Select(x => x.Bounds).Combine();
         }
 
         public static Rectangle GetActiveScreenBounds()
         {
-            ScreenInfo screen = GetScreenForRectangle(new Rectangle(GetCursorPosition(), new Size(1, 1)));
-            return screen != null ? ToRectangle(screen.Bounds) : Rectangle.Empty;
+            return Screen.FromPoint(GetCursorPosition()).Bounds;
         }
 
         public static Rectangle GetActiveScreenWorkingArea()
         {
-            ScreenInfo screen = GetScreenForRectangle(new Rectangle(GetCursorPosition(), new Size(1, 1)));
-            return screen != null ? ToRectangle(screen.WorkingArea) : Rectangle.Empty;
+            return Screen.FromPoint(GetCursorPosition()).WorkingArea;
         }
 
         public static Rectangle GetPrimaryScreenBounds()
         {
-            IReadOnlyList<ScreenInfo> screens = PlatformServices.Current.ScreenCapture.GetScreens();
-            ScreenInfo screen = screens.FirstOrDefault(item => item.IsPrimary) ?? screens.FirstOrDefault();
-            return screen != null ? ToRectangle(screen.Bounds) : Rectangle.Empty;
-        }
-
-        private static ScreenInfo GetScreenForRectangle(Rectangle area)
-        {
-            ScreenInfo result = null;
-            long bestIntersection = -1;
-            long nearestDistance = long.MaxValue;
-            foreach (ScreenInfo screen in PlatformServices.Current.ScreenCapture.GetScreens())
-            {
-                Rectangle bounds = ToRectangle(screen.Bounds);
-                Rectangle intersection = Rectangle.Intersect(bounds, area);
-                long overlap = Math.Max(0, intersection.Width) * (long)Math.Max(0, intersection.Height);
-                long distanceX = Math.Max(0, Math.Max((long)bounds.Left - area.Right, (long)area.Left - bounds.Right));
-                long distanceY = Math.Max(0, Math.Max((long)bounds.Top - area.Bottom, (long)area.Top - bounds.Bottom));
-                long distance = distanceX * distanceX + distanceY * distanceY;
-                if (overlap > bestIntersection || (overlap == bestIntersection && distance < nearestDistance))
-                {
-                    result = screen;
-                    bestIntersection = overlap;
-                    nearestDistance = distance;
-                }
-            }
-            return result;
-        }
-
-        private static Rectangle ToRectangle(PlatformRectangle bounds)
-        {
-            return new(bounds.X, bounds.Y, bounds.Width, bounds.Height);
+            return Screen.PrimaryScreen.Bounds;
         }
 
         public static Point ScreenToClient(Point p)
         {
-            Rectangle bounds = GetScreenBounds();
-            return new(p.X - bounds.X, p.Y - bounds.Y);
+            int screenX = NativeMethods.GetSystemMetrics(SystemMetric.SM_XVIRTUALSCREEN);
+            int screenY = NativeMethods.GetSystemMetrics(SystemMetric.SM_YVIRTUALSCREEN);
+            return new Point(p.X - screenX, p.Y - screenY);
         }
 
         public static Rectangle ScreenToClient(Rectangle r)
         {
-            return new(ScreenToClient(r.Location), r.Size);
+            return new Rectangle(ScreenToClient(r.Location), r.Size);
         }
 
         public static Point ClientToScreen(Point p)
         {
-            Rectangle bounds = GetScreenBounds();
-            return new(p.X + bounds.X, p.Y + bounds.Y);
+            int screenX = NativeMethods.GetSystemMetrics(SystemMetric.SM_XVIRTUALSCREEN);
+            int screenY = NativeMethods.GetSystemMetrics(SystemMetric.SM_YVIRTUALSCREEN);
+            return new Point(p.X + screenX, p.Y + screenY);
         }
 
         public static Rectangle ClientToScreen(Rectangle r)
         {
-            return new(ClientToScreen(r.Location), r.Size);
+            return new Rectangle(ClientToScreen(r.Location), r.Size);
         }
 
         public static Point GetCursorPosition()
         {
-            PlatformPoint? position = PlatformServices.Current.Windows.GetCursorPosition();
-            return position.HasValue ? new(position.Value.X, position.Value.Y) : Point.Empty;
+            if (NativeMethods.GetCursorPos(out POINT point))
+            {
+                return (Point)point;
+            }
+
+            return Point.Empty;
         }
+
         public static void SetCursorPosition(int x, int y)
         {
-            PlatformServices.Current.Windows.SetCursorPosition(new(x, y));
+            NativeMethods.SetCursorPos(x, y);
         }
 
         public static void SetCursorPosition(Point position)
@@ -321,35 +320,59 @@ namespace ShareX.HelpersLib
 
         public static Rectangle GetWindowRectangle(IntPtr handle)
         {
-            PlatformRectangle? bounds = PlatformServices.Current.Windows.GetWindowBounds(handle.ToInt64());
-            return bounds.HasValue ? ToRectangle(bounds.Value) : Rectangle.Empty;
+            Rectangle rect = Rectangle.Empty;
+
+            if (NativeMethods.IsDWMEnabled() && NativeMethods.GetExtendedFrameBounds(handle, out Rectangle tempRect))
+            {
+                rect = tempRect;
+            }
+
+            if (rect.IsEmpty)
+            {
+                rect = NativeMethods.GetWindowRect(handle);
+            }
+
+            if (!Helpers.IsWindows10OrGreater() && NativeMethods.IsZoomed(handle))
+            {
+                rect = NativeMethods.MaximizedWindowFix(handle, rect);
+            }
+
+            return rect;
         }
 
         public static Rectangle GetActiveWindowRectangle()
         {
-            return GetWindowRectangle(new IntPtr(PlatformServices.Current.Windows.GetActiveWindowHandle()));
+            IntPtr handle = NativeMethods.GetForegroundWindow();
+            return GetWindowRectangle(handle);
         }
 
         public static Rectangle GetActiveWindowClientRectangle()
         {
-            IWindowService windows = PlatformServices.Current.Windows;
-            PlatformRectangle? bounds = windows.GetClientBounds(windows.GetActiveWindowHandle());
-            return bounds.HasValue ? ToRectangle(bounds.Value) : Rectangle.Empty;
+            IntPtr handle = NativeMethods.GetForegroundWindow();
+            return NativeMethods.GetClientRect(handle);
         }
 
         public static bool IsActiveWindowFullscreen()
         {
-            long handle = PlatformServices.Current.Windows.GetActiveWindowHandle();
-            if (handle == 0) return false;
+            IntPtr handle = NativeMethods.GetForegroundWindow();
 
-            WindowDetails window = PlatformServices.Current.WindowManagement.GetDetails(handle);
-            if (window == null || string.Equals(window.ClassName, "Progman", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(window.ClassName, "WorkerW", StringComparison.OrdinalIgnoreCase)) return false;
+            if (handle.ToInt32() > 0)
+            {
+                WindowInfo windowInfo = new WindowInfo(handle);
+                string className = windowInfo.ClassName;
+                string[] ignoreList = new string[] { "Progman", "WorkerW" };
 
-            Rectangle bounds = ToRectangle(window.Bounds);
-            ScreenInfo screen = GetScreenForRectangle(bounds);
-            return screen != null && bounds == ToRectangle(screen.Bounds);
+                if (ignoreList.All(ignore => !className.Equals(ignore, StringComparison.OrdinalIgnoreCase)))
+                {
+                    Rectangle windowRectangle = windowInfo.Rectangle;
+                    Rectangle monitorRectangle = Screen.FromRectangle(windowRectangle).Bounds;
+                    return windowRectangle.Contains(monitorRectangle);
+                }
+            }
+
+            return false;
         }
+
         public static Rectangle EvenRectangleSize(Rectangle rect)
         {
             rect.Width -= rect.Width & 1;

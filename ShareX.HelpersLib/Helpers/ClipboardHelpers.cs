@@ -24,13 +24,12 @@
 
 #endregion License Information (GPL v3)
 
-using ShareX.Platform;
 using System;
-using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows.Forms;
 
@@ -65,10 +64,8 @@ namespace ShareX.HelpersLib
         {
             try
             {
-                lock (ClipboardLock)
-                {
-                    return PlatformServices.Current.Clipboard.ClearAsync().GetAwaiter().GetResult();
-                }
+                IDataObject data = new DataObject();
+                CopyData(data, false);
             }
             catch (Exception e)
             {
@@ -84,10 +81,20 @@ namespace ShareX.HelpersLib
             {
                 try
                 {
-                    lock (ClipboardLock)
+                    IDataObject data = new DataObject();
+                    string dataFormat;
+
+                    if (Environment.OSVersion.Platform != PlatformID.Win32NT || Environment.OSVersion.Version.Major < 5)
                     {
-                        return PlatformServices.Current.Clipboard.SetTextAsync(text).GetAwaiter().GetResult();
+                        dataFormat = DataFormats.Text;
                     }
+                    else
+                    {
+                        dataFormat = DataFormats.UnicodeText;
+                    }
+
+                    data.SetData(dataFormat, false, text);
+                    return CopyData(data);
                 }
                 catch (Exception e)
                 {
@@ -127,47 +134,48 @@ namespace ShareX.HelpersLib
 
         private static bool CopyImageDefault(Image img)
         {
-            if (PlatformServices.Current.Clipboard.PreferredForWriting)
-            {
-                return CopyPlatformImage(img);
-            }
-
             IDataObject dataObject = new DataObject();
             dataObject.SetData(DataFormats.Bitmap, true, img);
 
             return CopyData(dataObject);
         }
 
-        private static bool CopyPlatformImage(Image img)
-        {
-            using MemoryStream stream = new();
-            img.Save(stream, ImageFormat.Png);
-
-            lock (ClipboardLock)
-            {
-                return PlatformServices.Current.Clipboard.SetImageAsync(stream.ToArray()).GetAwaiter().GetResult();
-            }
-        }
-
         private static bool CopyImageDefaultFillBackground(Image img, Color background)
         {
-            using Bitmap bmp = img.CreateEmptyBitmap(PixelFormat.Format24bppRgb);
+            using (Bitmap bmp = img.CreateEmptyBitmap(PixelFormat.Format24bppRgb))
             using (Graphics g = Graphics.FromImage(bmp))
             {
                 g.Clear(background);
                 g.DrawImage(img, 0, 0, img.Width, img.Height);
-            }
 
-            return CopyImageDefault(bmp);
+                IDataObject dataObject = new DataObject();
+                dataObject.SetData(DataFormats.Bitmap, true, bmp);
+
+                return CopyData(dataObject);
+            }
+        }
+
+        private static bool CopyImageAlternative(Image img)
+        {
+            using (MemoryStream msPNG = new MemoryStream())
+            using (MemoryStream msBMP = new MemoryStream())
+            using (MemoryStream msDIB = new MemoryStream())
+            {
+                IDataObject dataObject = new DataObject();
+
+                img.Save(msPNG, ImageFormat.Png);
+                dataObject.SetData(FORMAT_PNG, false, msPNG);
+
+                img.Save(msBMP, ImageFormat.Bmp);
+                msBMP.CopyStreamTo(msDIB, 14, (int)msBMP.Length - 14);
+                dataObject.SetData(DataFormats.Dib, true, msDIB);
+
+                return CopyData(dataObject);
+            }
         }
 
         private static bool CopyImageAlternative2(Image img, string fileName = null)
         {
-            if (PlatformServices.Current.Clipboard.PreferredForWriting)
-            {
-                return CopyPlatformImage(img);
-            }
-
             using (Bitmap bmpNonTransparent = img.CreateEmptyBitmap(PixelFormat.Format24bppRgb))
             using (MemoryStream msPNG = new MemoryStream())
             using (MemoryStream msDIB = new MemoryStream())
@@ -215,10 +223,10 @@ namespace ShareX.HelpersLib
             {
                 try
                 {
-                    lock (ClipboardLock)
-                    {
-                        return PlatformServices.Current.Clipboard.SetFilesAsync(paths).GetAwaiter().GetResult();
-                    }
+                    IDataObject dataObject = new DataObject();
+                    dataObject.SetData(DataFormats.FileDrop, true, paths);
+
+                    return CopyData(dataObject);
                 }
                 catch (Exception e)
                 {
@@ -274,13 +282,8 @@ namespace ShareX.HelpersLib
             {
                 lock (ClipboardLock)
                 {
-                    if (!checkContainsImage || ContainsImage())
+                    if (!checkContainsImage || Clipboard.ContainsImage())
                     {
-                        if (PlatformServices.Current.Clipboard.PreferredForWriting)
-                        {
-                            return GetPlatformImage();
-                        }
-
                         if (HelpersOptions.UseAlternativeClipboardGetImage)
                         {
                             return GetImageAlternative2();
@@ -298,57 +301,153 @@ namespace ShareX.HelpersLib
             return null;
         }
 
+        private static Image GetImageAlternative()
+        {
+            IDataObject dataObject = Clipboard.GetDataObject();
+
+            if (dataObject != null)
+            {
+                string[] dataFormats = dataObject.GetFormats(false);
+
+                if (dataFormats.Contains(FORMAT_PNG))
+                {
+                    using (MemoryStream ms = dataObject.GetData(FORMAT_PNG) as MemoryStream)
+                    {
+                        if (ms != null)
+                        {
+                            using (Image img = Image.FromStream(ms))
+                            {
+                                return (Image)img.Clone();
+                            }
+                        }
+                    }
+                }
+                else
+                {
+                    foreach (string format in new[] { DataFormats.Dib, FORMAT_17 })
+                    {
+                        if (dataFormats.Contains(format))
+                        {
+                            using (MemoryStream ms = dataObject.GetData(format) as MemoryStream)
+                            {
+                                if (ms != null)
+                                {
+                                    try
+                                    {
+                                        return GetDIBImage(ms);
+                                    }
+                                    catch (Exception e)
+                                    {
+                                        DebugHelper.WriteException(e);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (dataObject.GetDataPresent(DataFormats.Bitmap, true))
+                {
+                    return dataObject.GetData(DataFormats.Bitmap, true) as Image;
+                }
+            }
+
+            return null;
+        }
+
         public static Bitmap GetImageAlternative2()
         {
-            lock (ClipboardLock)
+            IDataObject dataObject = Clipboard.GetDataObject();
+
+            if (dataObject != null)
             {
-                IClipboardService clipboard = PlatformServices.Current.Clipboard;
-                IReadOnlyList<string> formats = clipboard.GetFormatsAsync().GetAwaiter().GetResult();
+                string[] dataFormats = dataObject.GetFormats(false);
 
-                if (formats.Contains(clipboard.FormatNames.Png))
+                if (dataFormats.Contains(FORMAT_PNG))
                 {
-                    return DecodePlatformImage(clipboard.GetDataAsync(clipboard.FormatNames.Png).GetAwaiter().GetResult());
+                    using (MemoryStream ms = dataObject.GetData(FORMAT_PNG) as MemoryStream)
+                    {
+                        if (ms != null)
+                        {
+                            using (Bitmap bmp = new Bitmap(ms))
+                            {
+                                return ClipboardHelpersEx.CloneImage(bmp);
+                            }
+                        }
+                    }
+                }
+                else if (dataFormats.Contains(DataFormats.Dib))
+                {
+                    using (MemoryStream ms = dataObject.GetData(DataFormats.Dib) as MemoryStream)
+                    {
+                        if (ms != null)
+                        {
+                            return ClipboardHelpersEx.ImageFromClipboardDib(ms.ToArray());
+                        }
+                    }
+                }
+                else if (dataFormats.Contains(FORMAT_17))
+                {
+                    using (MemoryStream ms = dataObject.GetData(FORMAT_17) as MemoryStream)
+                    {
+                        if (ms != null)
+                        {
+                            return ClipboardHelpersEx.DIBV5ToBitmap(ms.ToArray());
+                        }
+                    }
+                }
+                else if (dataFormats.Contains(DataFormats.Bitmap))
+                {
+                    return dataObject.GetData(DataFormats.Bitmap, true) as Bitmap;
+                }
+            }
+
+            return null;
+        }
+
+        private static Image GetDIBImage(MemoryStream ms)
+        {
+            byte[] dib = ms.ToArray();
+
+            BITMAPINFOHEADER infoHeader = Helpers.ByteArrayToStructure<BITMAPINFOHEADER>(dib);
+
+            IntPtr gcHandle = IntPtr.Zero;
+
+            try
+            {
+                GCHandle handle = GCHandle.Alloc(dib, GCHandleType.Pinned);
+                gcHandle = GCHandle.ToIntPtr(handle);
+
+                if (infoHeader.biSizeImage == 0)
+                {
+                    infoHeader.biSizeImage = (uint)(infoHeader.biWidth * infoHeader.biHeight * (infoHeader.biBitCount >> 3));
                 }
 
-                if (formats.Contains(DataFormats.Dib))
+                using (Bitmap bmp = new Bitmap(infoHeader.biWidth, infoHeader.biHeight, -(int)(infoHeader.biSizeImage / infoHeader.biHeight),
+                    infoHeader.biBitCount == 32 ? PixelFormat.Format32bppArgb : PixelFormat.Format24bppRgb,
+                    new IntPtr((long)handle.AddrOfPinnedObject() + infoHeader.OffsetToPixels + ((infoHeader.biHeight - 1) * (int)(infoHeader.biSizeImage / infoHeader.biHeight)))))
                 {
-                    byte[] dib = clipboard.GetDataAsync(DataFormats.Dib).GetAwaiter().GetResult();
-                    return dib != null ? ClipboardHelpersEx.ImageFromClipboardDib(dib) : null;
+                    return new Bitmap(bmp);
                 }
-
-                if (formats.Contains(FORMAT_17))
+            }
+            finally
+            {
+                if (gcHandle != IntPtr.Zero)
                 {
-                    byte[] dib = clipboard.GetDataAsync(FORMAT_17).GetAwaiter().GetResult();
-                    return dib != null ? ClipboardHelpersEx.DIBV5ToBitmap(dib) : null;
+                    GCHandle.FromIntPtr(gcHandle).Free();
                 }
-
-                return clipboard.PreferredForWriting ? GetPlatformImage() : (Bitmap)Clipboard.GetImage();
             }
         }
 
-        private static Bitmap GetPlatformImage()
-        {
-            byte[] png = PlatformServices.Current.Clipboard.GetImageAsync().GetAwaiter().GetResult();
-            return DecodePlatformImage(png);
-        }
-
-        private static Bitmap DecodePlatformImage(byte[] png)
-        {
-            if (png == null) return null;
-
-            using MemoryStream stream = new(png);
-            using Bitmap bitmap = new(stream);
-            return ClipboardHelpersEx.CloneImage(bitmap);
-        }
         public static string GetText(bool checkContainsText = false)
         {
             try
             {
                 lock (ClipboardLock)
                 {
-                    if (!checkContainsText || ContainsText())
+                    if (!checkContainsText || Clipboard.ContainsText())
                     {
-                        return PlatformServices.Current.Clipboard.GetTextAsync().GetAwaiter().GetResult() ?? "";
+                        return Clipboard.GetText();
                     }
                 }
             }
@@ -366,9 +465,9 @@ namespace ShareX.HelpersLib
             {
                 lock (ClipboardLock)
                 {
-                    if (!checkContainsFileDropList || ContainsFileDropList())
+                    if (!checkContainsFileDropList || Clipboard.ContainsFileDropList())
                     {
-                        return PlatformServices.Current.Clipboard.GetFilesAsync().GetAwaiter().GetResult().ToArray();
+                        return Clipboard.GetFileDropList().Cast<string>().ToArray();
                     }
                 }
             }
@@ -406,19 +505,40 @@ namespace ShareX.HelpersLib
 
         private static string GenerateHTMLFragment(string html)
         {
-            return PlatformServices.Current.Clipboard.EncodeHtml(html);
+            StringBuilder sb = new StringBuilder();
+
+            string header = "Version:0.9\r\nStartHTML:<<<<<<<<<1\r\nEndHTML:<<<<<<<<<2\r\nStartFragment:<<<<<<<<<3\r\nEndFragment:<<<<<<<<<4\r\n";
+            string startHTML = "<html>\r\n<body>\r\n";
+            string startFragment = "<!--StartFragment-->";
+            string endFragment = "<!--EndFragment-->";
+            string endHTML = "\r\n</body>\r\n</html>";
+
+            sb.Append(header);
+
+            int startHTMLLength = header.Length;
+            int startFragmentLength = startHTMLLength + startHTML.Length + startFragment.Length;
+            int endFragmentLength = startFragmentLength + Encoding.UTF8.GetByteCount(html);
+            int endHTMLLength = endFragmentLength + endFragment.Length + endHTML.Length;
+
+            sb.Replace("<<<<<<<<<1", startHTMLLength.ToString("D10"));
+            sb.Replace("<<<<<<<<<2", endHTMLLength.ToString("D10"));
+            sb.Replace("<<<<<<<<<3", startFragmentLength.ToString("D10"));
+            sb.Replace("<<<<<<<<<4", endFragmentLength.ToString("D10"));
+
+            sb.Append(startHTML);
+            sb.Append(startFragment);
+            sb.Append(html);
+            sb.Append(endFragment);
+            sb.Append(endHTML);
+
+            return sb.ToString();
         }
+
         public static bool ContainsImage()
         {
             try
             {
-                IClipboardService clipboard = PlatformServices.Current.Clipboard;
-                if (!clipboard.PreferredForWriting) return Clipboard.ContainsImage();
-
-                lock (ClipboardLock)
-                {
-                    return clipboard.GetFormatsAsync().GetAwaiter().GetResult().Contains(clipboard.FormatNames.Png);
-                }
+                return Clipboard.ContainsImage();
             }
             catch (Exception e)
             {
@@ -432,18 +552,7 @@ namespace ShareX.HelpersLib
         {
             try
             {
-                lock (ClipboardLock)
-                {
-                    IReadOnlyList<string> formats = PlatformServices.Current.Clipboard.GetFormatsAsync().GetAwaiter().GetResult();
-                    foreach (string format in formats)
-                    {
-                        if (format == DataFormats.UnicodeText || format == DataFormats.Text || format == DataFormats.OemText ||
-                            format.StartsWith("text/plain", StringComparison.OrdinalIgnoreCase) ||
-                            format == "UTF8_STRING" || format == "STRING" || format == "public.utf8-plain-text") return true;
-                    }
-
-                    return false;
-                }
+                return Clipboard.ContainsText();
             }
             catch (Exception e)
             {
@@ -457,10 +566,7 @@ namespace ShareX.HelpersLib
         {
             try
             {
-                lock (ClipboardLock)
-                {
-                    return PlatformServices.Current.Clipboard.GetFilesAsync().GetAwaiter().GetResult().Count > 0;
-                }
+                return Clipboard.ContainsFileDropList();
             }
             catch (Exception e)
             {

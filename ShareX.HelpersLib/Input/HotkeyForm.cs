@@ -24,11 +24,7 @@
 
 #endregion License Information (GPL v3)
 
-using ShareX.Platform;
-using System;
-using System.Collections.Generic;
 using System.Diagnostics;
-using System.Linq;
 using System.Windows.Forms;
 
 namespace ShareX.HelpersLib
@@ -39,141 +35,87 @@ namespace ShareX.HelpersLib
 
         public event HotkeyEventHandler HotkeyPress;
 
-        public int HotkeyRepeatLimit { get; set; } = 1000;
+        public int HotkeyRepeatLimit { get; set; }
 
-        private const ushort MaximumHotkeyId = 0xBFFF;
-        private static readonly object IdLock = new();
-        private static readonly HashSet<ushort> AllocatedIds = [];
-        private static ushort nextId;
+        private Stopwatch repeatLimitTimer;
 
-        private readonly Dictionary<ushort, HotkeyInfo> registeredHotkeys = [];
-        private readonly Stopwatch repeatLimitTimer = Stopwatch.StartNew();
-        private IHotkeyService hotkeyService;
+        public HotkeyForm()
+        {
+            HotkeyRepeatLimit = 1000;
+            repeatLimitTimer = Stopwatch.StartNew();
+        }
 
         public void RegisterHotkey(HotkeyInfo hotkeyInfo)
         {
-            if (hotkeyInfo == null || hotkeyInfo.Status == HotkeyStatus.Registered) return;
-
-            if (!hotkeyInfo.IsValidHotkey)
+            if (hotkeyInfo != null && hotkeyInfo.Status != HotkeyStatus.Registered)
             {
-                hotkeyInfo.Status = HotkeyStatus.NotConfigured;
-                return;
-            }
-
-            if (registeredHotkeys.TryGetValue(hotkeyInfo.ID, out HotkeyInfo existing) &&
-                ReferenceEquals(existing, hotkeyInfo) && !UnregisterHotkey(hotkeyInfo)) return;
-
-            ushort id = AllocateHotkeyId(hotkeyInfo.ID);
-            if (id == 0)
-            {
-                hotkeyInfo.ID = 0;
-                hotkeyInfo.Status = HotkeyStatus.Failed;
-                DebugHelper.WriteLine("Unable to generate unique hotkey ID: " + hotkeyInfo);
-                return;
-            }
-
-            try
-            {
-                if (!IsHandleCreated) _ = Handle;
-                if (hotkeyService == null)
+                if (!hotkeyInfo.IsValidHotkey)
                 {
-                    hotkeyService = PlatformServices.Current.Hotkeys;
-                    hotkeyService.HotkeyPressed += HotkeyService_HotkeyPressed;
-                }
-
-                PlatformHotkey hotkey = new((int)hotkeyInfo.KeyCode, (HotkeyModifiers)hotkeyInfo.ModifiersEnum);
-                HotkeyRegistrationStatus status = hotkeyService.Register(id, hotkey);
-                if (status != HotkeyRegistrationStatus.Registered)
-                {
-                    ReleaseHotkeyId(id);
-                    hotkeyInfo.ID = 0;
-                    hotkeyInfo.Status = HotkeyStatus.Failed;
-                    DebugHelper.WriteLine($"Unable to register hotkey ({status}): {hotkeyInfo}");
+                    hotkeyInfo.Status = HotkeyStatus.NotConfigured;
                     return;
                 }
 
-                hotkeyInfo.ID = id;
+                if (hotkeyInfo.ID == 0)
+                {
+                    string uniqueID = Helpers.GetUniqueID();
+                    hotkeyInfo.ID = NativeMethods.GlobalAddAtom(uniqueID);
+
+                    if (hotkeyInfo.ID == 0)
+                    {
+                        DebugHelper.WriteLine("Unable to generate unique hotkey ID: " + hotkeyInfo);
+                        hotkeyInfo.Status = HotkeyStatus.Failed;
+                        return;
+                    }
+                }
+
+                if (!NativeMethods.RegisterHotKey(Handle, hotkeyInfo.ID, (uint)hotkeyInfo.ModifiersEnum, (uint)hotkeyInfo.KeyCode))
+                {
+                    NativeMethods.GlobalDeleteAtom(hotkeyInfo.ID);
+                    DebugHelper.WriteLine("Unable to register hotkey: " + hotkeyInfo);
+                    hotkeyInfo.ID = 0;
+                    hotkeyInfo.Status = HotkeyStatus.Failed;
+                    return;
+                }
+
                 hotkeyInfo.Status = HotkeyStatus.Registered;
-                registeredHotkeys.Add(id, hotkeyInfo);
-            }
-            catch
-            {
-                ReleaseHotkeyId(id);
-                hotkeyInfo.ID = 0;
-                hotkeyInfo.Status = HotkeyStatus.Failed;
-                throw;
             }
         }
 
         public bool UnregisterHotkey(HotkeyInfo hotkeyInfo)
         {
-            if (hotkeyInfo == null) return false;
-
-            if (hotkeyInfo.ID > 0 && registeredHotkeys.TryGetValue(hotkeyInfo.ID, out HotkeyInfo registered) &&
-                ReferenceEquals(registered, hotkeyInfo) && hotkeyService.Unregister(hotkeyInfo.ID))
+            if (hotkeyInfo != null)
             {
-                registeredHotkeys.Remove(hotkeyInfo.ID);
-                ReleaseHotkeyId(hotkeyInfo.ID);
-                hotkeyInfo.ID = 0;
-                hotkeyInfo.Status = HotkeyStatus.NotConfigured;
-                return true;
+                if (hotkeyInfo.ID > 0)
+                {
+                    bool result = NativeMethods.UnregisterHotKey(Handle, hotkeyInfo.ID);
+
+                    if (result)
+                    {
+                        NativeMethods.GlobalDeleteAtom(hotkeyInfo.ID);
+                        hotkeyInfo.ID = 0;
+                        hotkeyInfo.Status = HotkeyStatus.NotConfigured;
+                        return true;
+                    }
+                }
+
+                hotkeyInfo.Status = HotkeyStatus.Failed;
             }
 
-            hotkeyInfo.Status = HotkeyStatus.Failed;
             return false;
         }
 
-        private static ushort AllocateHotkeyId(ushort requestedId)
+        protected override void WndProc(ref Message m)
         {
-            lock (IdLock)
+            if (m.Msg == (int)WindowsMessages.HOTKEY && CheckRepeatLimitTime())
             {
-                if (requestedId != 0)
-                {
-                    return requestedId <= MaximumHotkeyId && AllocatedIds.Add(requestedId) ? requestedId : (ushort)0;
-                }
-
-                for (int attempt = 0; attempt < MaximumHotkeyId; attempt++)
-                {
-                    nextId = nextId == MaximumHotkeyId ? (ushort)1 : (ushort)(nextId + 1);
-                    if (AllocatedIds.Add(nextId)) return nextId;
-                }
-
-                return 0;
+                ushort id = (ushort)m.WParam;
+                Keys key = (Keys)(((int)m.LParam >> 16) & 0xFFFF);
+                Modifiers modifier = (Modifiers)((int)m.LParam & 0xFFFF);
+                OnKeyPressed(id, key, modifier);
+                return;
             }
-        }
 
-        private static void ReleaseHotkeyId(ushort id)
-        {
-            lock (IdLock)
-            {
-                AllocatedIds.Remove(id);
-            }
-        }
-
-        private void HotkeyService_HotkeyPressed(object sender, HotkeyPressedEventArgs e)
-        {
-            if (IsDisposed || Disposing || !IsHandleCreated) return;
-
-            try
-            {
-                BeginInvoke(new Action<HotkeyPressedEventArgs>(DispatchHotkey), e);
-            }
-            catch (InvalidOperationException) when (IsDisposed || Disposing || !IsHandleCreated)
-            {
-            }
-        }
-
-        private void DispatchHotkey(HotkeyPressedEventArgs e)
-        {
-            if (IsDisposed || Disposing || e.Id <= 0 || e.Id > MaximumHotkeyId) return;
-
-            ushort id = (ushort)e.Id;
-            if (registeredHotkeys.TryGetValue(id, out HotkeyInfo hotkeyInfo) && hotkeyInfo.Status == HotkeyStatus.Registered &&
-                e.Hotkey.KeyCode == (int)hotkeyInfo.KeyCode && e.Hotkey.Modifiers == (HotkeyModifiers)hotkeyInfo.ModifiersEnum &&
-                CheckRepeatLimitTime())
-            {
-                OnKeyPressed(id, hotkeyInfo.KeyCode, hotkeyInfo.ModifiersEnum);
-            }
+            base.WndProc(ref m);
         }
 
         protected void OnKeyPressed(ushort id, Keys key, Modifiers modifier)
@@ -181,26 +123,19 @@ namespace ShareX.HelpersLib
             HotkeyPress?.Invoke(id, key, modifier);
         }
 
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing && hotkeyService != null)
-            {
-                hotkeyService.HotkeyPressed -= HotkeyService_HotkeyPressed;
-                foreach (HotkeyInfo hotkey in registeredHotkeys.Values.ToArray())
-                {
-                    UnregisterHotkey(hotkey);
-                }
-            }
-
-            base.Dispose(disposing);
-        }
-
         private bool CheckRepeatLimitTime()
         {
             if (HotkeyRepeatLimit > 0)
             {
-                if (repeatLimitTimer.ElapsedMilliseconds < HotkeyRepeatLimit) return false;
-                repeatLimitTimer.Restart();
+                if (repeatLimitTimer.ElapsedMilliseconds >= HotkeyRepeatLimit)
+                {
+                    repeatLimitTimer.Reset();
+                    repeatLimitTimer.Start();
+                }
+                else
+                {
+                    return false;
+                }
             }
 
             return true;

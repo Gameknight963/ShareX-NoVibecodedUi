@@ -28,8 +28,6 @@ using Avalonia.Win32.Interoperability;
 using ShareX.HelpersLib;
 using ShareX.HistoryLib;
 using ShareX.ImageEditor.Hosting;
-using ShareX.Platform;
-using ShareX.Platform.Windows;
 using ShareX.Properties;
 using ShareX.UploadersLib;
 using System;
@@ -146,7 +144,7 @@ namespace ShareX
 
         private const string PersonalPathConfigFileName = "PersonalPath.cfg";
 
-        public static string DefaultPersonalFolder { get; private set; }
+        public static readonly string DefaultPersonalFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), AppName);
         public static readonly string PortablePersonalFolder = FileHelpers.GetAbsolutePath(AppName);
 
         private static string PersonalPathConfigFilePath
@@ -164,8 +162,10 @@ namespace ShareX
             }
         }
 
-        private static string CurrentPersonalPathConfigFilePath;
-        private static string PreviousPersonalPathConfigFilePath;
+        private static readonly string CurrentPersonalPathConfigFilePath = Path.Combine(DefaultPersonalFolder, PersonalPathConfigFileName);
+
+        private static readonly string PreviousPersonalPathConfigFilePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            AppName, PersonalPathConfigFileName);
 
         private static readonly string PortableCheckFilePath = FileHelpers.GetAbsolutePath("Portable");
         public static readonly string SteamInAppFilePath = FileHelpers.GetAbsolutePath("Steam");
@@ -257,7 +257,7 @@ namespace ShareX
                     }
                 }
 
-                return PlatformServices.Current.Paths.GetDefaultScreenshotsFolder(AppName, PersonalFolder);
+                return Path.Combine(PersonalFolder, "Screenshots");
             }
         }
 
@@ -266,36 +266,12 @@ namespace ShareX
 
         private static string PersonalPathDetectionMethod;
 
-        private static void InitializePaths()
-        {
-            IPathService paths = PlatformServices.Current.Paths;
-            DefaultPersonalFolder = paths.GetDefaultPersonalFolder(AppName);
-            CurrentPersonalPathConfigFilePath = Path.Combine(DefaultPersonalFolder, PersonalPathConfigFileName);
-            PreviousPersonalPathConfigFilePath = Path.Combine(paths.GetDataDirectory(AppName), PersonalPathConfigFileName);
-        }
-
         #endregion Paths
 
         private static bool closeSequenceStarted, restartRequested, restartAsAdmin;
 
         [STAThread]
         private static void Main(string[] args)
-        {
-            WindowsPlatformServices platformServices = new();
-            PlatformServices.Initialize(platformServices);
-
-            try
-            {
-                InitializePaths();
-                RunApplication(args);
-            }
-            finally
-            {
-                PlatformServices.Shutdown();
-            }
-        }
-
-        private static void RunApplication(string[] args)
         {
             StartupWork();
 
@@ -346,7 +322,6 @@ namespace ShareX
         private static void Run()
         {
             ApplicationConfiguration.Initialize();
-            PlatformServices.Current.Session.Initialize(OnError);
 
             DebugHelper.WriteLine("ShareX-NVU starting.");
             DebugHelper.WriteLine("Version: " + VersionText);

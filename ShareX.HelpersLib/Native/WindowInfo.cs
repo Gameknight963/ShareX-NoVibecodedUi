@@ -24,7 +24,6 @@
 
 #endregion License Information (GPL v3)
 
-using ShareX.Platform;
 using System;
 using System.Diagnostics;
 using System.Drawing;
@@ -37,39 +36,52 @@ namespace ShareX.HelpersLib
 
         public bool IsHandleCreated => Handle != IntPtr.Zero;
 
-        public string Text
-        {
-            get
-            {
-                string title = PlatformServices.Current.WindowManagement.GetDetails(Handle.ToInt64())?.Title;
-                return string.IsNullOrEmpty(title) ? null : title;
-            }
-        }
+        public string Text => NativeMethods.GetWindowText(Handle);
 
-        public string ClassName => PlatformServices.Current.WindowManagement.GetDetails(Handle.ToInt64())?.ClassName;
+        public string ClassName => NativeMethods.GetClassName(Handle);
 
         public Process Process => NativeMethods.GetProcessByWindowHandle(Handle);
 
-        public string ProcessName => PlatformServices.Current.WindowManagement.GetDetails(Handle.ToInt64())?.ProcessName;
+        public string ProcessName
+        {
+            get
+            {
+                using (Process process = Process)
+                {
+                    return process?.ProcessName;
+                }
+            }
+        }
 
-        public string ProcessFilePath => PlatformServices.Current.WindowManagement.GetDetails(Handle.ToInt64())?.ProcessPath;
+        public string ProcessFilePath
+        {
+            get
+            {
+                using (Process process = Process)
+                {
+                    return process?.MainModule?.FileName;
+                }
+            }
+        }
 
         public string ProcessFileName => FileHelpers.GetFileNameSafe(ProcessFilePath);
 
-        public int ProcessId => PlatformServices.Current.WindowManagement.GetDetails(Handle.ToInt64())?.ProcessId ?? 0;
+        public int ProcessId
+        {
+            get
+            {
+                using (Process process = Process)
+                {
+                    return process.Id;
+                }
+            }
+        }
 
         public IntPtr Parent => NativeMethods.GetParent(Handle);
 
         public Rectangle Rectangle => CaptureHelpers.GetWindowRectangle(Handle);
 
-        public Rectangle ClientRectangle
-        {
-            get
-            {
-                PlatformRectangle? bounds = PlatformServices.Current.Windows.GetClientBounds(Handle.ToInt64());
-                return bounds.HasValue ? new(bounds.Value.X, bounds.Value.Y, bounds.Value.Width, bounds.Value.Height) : Rectangle.Empty;
-            }
-        }
+        public Rectangle ClientRectangle => NativeMethods.GetClientRect(Handle);
 
         public WindowStyles Style
         {
@@ -163,7 +175,7 @@ namespace ShareX.HelpersLib
 
         public bool IsCloaked => NativeMethods.IsWindowCloaked(Handle);
 
-        public bool IsActive => PlatformServices.Current.Windows.GetActiveWindowHandle() == Handle.ToInt64();
+        public bool IsActive => NativeMethods.IsActive(Handle);
 
         public WindowInfo(IntPtr handle)
         {
@@ -174,7 +186,7 @@ namespace ShareX.HelpersLib
         {
             if (IsHandleCreated)
             {
-                PlatformServices.Current.Windows.ActivateWindow(Handle.ToInt64());
+                NativeMethods.SetForegroundWindow(Handle);
             }
         }
 

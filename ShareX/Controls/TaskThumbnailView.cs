@@ -25,7 +25,6 @@
 #endregion License Information (GPL v3)
 
 using ShareX.HelpersLib;
-using ShareX.Platform;
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -357,7 +356,7 @@ namespace ShareX
 
             if (sbMain.Visible)
             {
-                int systemLines = PlatformServices.Current.Preferences.WheelScrollLines;
+                int systemLines = SystemInformation.MouseWheelScrollLines;
                 if (systemLines <= 0) systemLines = 3;
                 int scrollAmount = systemLines * 16;
                 int delta = Math.Sign(-e.Delta) * scrollAmount;

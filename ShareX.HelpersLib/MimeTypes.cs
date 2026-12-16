@@ -24,7 +24,7 @@
 
 #endregion License Information (GPL v3)
 
-using ShareX.Platform;
+using Microsoft.Win32;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -68,7 +68,7 @@ namespace ShareX.HelpersLib
                         return mimeType;
                     }
 
-                    mimeType = PlatformServices.Current.Shell.GetMimeType(extension);
+                    mimeType = RegistryHelpers.GetValueString(extension, "Content Type", RegistryHive.ClassesRoot);
 
                     if (!string.IsNullOrEmpty(mimeType))
                     {

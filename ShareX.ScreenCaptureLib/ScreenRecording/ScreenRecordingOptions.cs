@@ -25,14 +25,13 @@
 #endregion License Information (GPL v3)
 
 using ShareX.HelpersLib;
-using ShareX.Platform;
 using System;
-using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Windows.Forms;
 
 namespace ShareX.ScreenCaptureLib
 {
@@ -52,10 +51,17 @@ namespace ShareX.ScreenCaptureLib
         {
             string commands;
 
-            DisposeVideoSource();
-            if (IsRecording && !string.IsNullOrEmpty(FFmpeg.VideoSource))
+            if (IsRecording && !string.IsNullOrEmpty(FFmpeg.VideoSource) &&
+                FFmpeg.VideoSource.Equals(FFmpegCaptureDevice.ScreenCaptureRecorder.Value, StringComparison.OrdinalIgnoreCase))
             {
-                PlatformServices.Current.ScreenRecording.PrepareDevice(FFmpeg.VideoSource, CreatePlatformRequest());
+                // https://github.com/rdp/screen-capture-recorder-to-video-windows-free
+                string registryPath = "Software\\screen-capture-recorder";
+                RegistryHelpers.CreateRegistry(registryPath, "start_x", CaptureArea.X);
+                RegistryHelpers.CreateRegistry(registryPath, "start_y", CaptureArea.Y);
+                RegistryHelpers.CreateRegistry(registryPath, "capture_width", CaptureArea.Width);
+                RegistryHelpers.CreateRegistry(registryPath, "capture_height", CaptureArea.Height);
+                RegistryHelpers.CreateRegistry(registryPath, "default_max_fps", 60);
+                RegistryHelpers.CreateRegistry(registryPath, "capture_mouse_default_1", DrawCursor ? 1 : 0);
             }
 
             if (!IsLossless && FFmpeg.UseCustomCommands && !string.IsNullOrEmpty(FFmpeg.CustomCommands))
@@ -93,11 +99,7 @@ namespace ShareX.ScreenCaptureLib
             {
                 if (FFmpeg.IsVideoSourceSelected)
                 {
-                    if (GetPlatformScreenDevice(FFmpeg.VideoSource) != null)
-                    {
-                        AppendPlatformInput(args);
-                    }
-                    else if (FFmpeg.VideoSource.Equals(FFmpegCaptureDevice.GDIGrab.Value, StringComparison.OrdinalIgnoreCase))
+                    if (FFmpeg.VideoSource.Equals(FFmpegCaptureDevice.GDIGrab.Value, StringComparison.OrdinalIgnoreCase))
                     {
                         if (FFmpeg.IsAudioSourceSelected)
                         {
@@ -128,18 +130,15 @@ namespace ShareX.ScreenCaptureLib
                             args.Append($"-i audio={Helpers.EscapeCLIText(FFmpeg.AudioSource)} ");
                         }
 
-                        ScreenInfo[] screens = PlatformServices.Current.ScreenCapture.GetScreens().OrderBy(x => !x.IsPrimary).ToArray();
-                        if (screens.Length == 0) throw new InvalidOperationException("No displays were found.");
+                        Screen[] screens = Screen.AllScreens.OrderBy(x => !x.Primary).ToArray();
                         int monitorIndex = 0;
-                        PlatformRectangle firstScreen = screens[0].Bounds;
-                        Rectangle captureArea = new(firstScreen.X, firstScreen.Y, firstScreen.Width, firstScreen.Height);
+                        Rectangle captureArea = screens[0].Bounds;
                         int maxIntersectionArea = 0;
 
                         for (int i = 0; i < screens.Length; i++)
                         {
-                            ScreenInfo screen = screens[i];
-                            Rectangle bounds = new(screen.Bounds.X, screen.Bounds.Y, screen.Bounds.Width, screen.Bounds.Height);
-                            Rectangle intersection = Rectangle.Intersect(bounds, CaptureArea);
+                            Screen screen = screens[i];
+                            Rectangle intersection = Rectangle.Intersect(screen.Bounds, CaptureArea);
                             int intersectionArea = intersection.Width * intersection.Height;
 
                             if (intersectionArea > maxIntersectionArea)
@@ -194,17 +193,8 @@ namespace ShareX.ScreenCaptureLib
                 }
                 else if (FFmpeg.IsAudioSourceSelected)
                 {
-                    FFmpegAudioInput input = PlatformServices.Current.ScreenRecording.CreateAudioInput(FFmpeg.AudioSource);
-                    if (input != null)
-                    {
-                        args.Append(input.InputArguments).Append(' ');
-                        if (input.AudioFilters.Count > 0) args.Append($"-af \"{string.Join(",", input.AudioFilters)}\" ");
-                    }
-                    else
-                    {
-                        AppendInputDevice(args, "dshow", true);
-                        args.Append($"-i audio={Helpers.EscapeCLIText(FFmpeg.AudioSource)} ");
-                    }
+                    AppendInputDevice(args, "dshow", true);
+                    args.Append($"-i audio={Helpers.EscapeCLIText(FFmpeg.AudioSource)} ");
                 }
             }
             else
@@ -347,68 +337,6 @@ namespace ShareX.ScreenCaptureLib
             args.Append($"\"{output}\"");
 
             return args.ToString();
-        }
-
-        private IScreenRecordingSource pendingVideoSource;
-
-        public IScreenRecordingSource TakeVideoSource()
-        {
-            IScreenRecordingSource source = pendingVideoSource;
-            pendingVideoSource = null;
-            return source;
-        }
-
-        public void DisposeVideoSource()
-        {
-            TakeVideoSource()?.Dispose();
-        }
-
-        private ScreenRecordingRequest CreatePlatformRequest()
-        {
-            return new()
-            {
-                Region = new(CaptureArea.X, CaptureArea.Y, CaptureArea.Width, CaptureArea.Height),
-                FrameRate = FPS,
-                DrawCursor = DrawCursor,
-                RequireEvenSize = FFmpeg.IsEvenSizeRequired
-            };
-        }
-
-        private static string GetPlatformScreenDevice(string source)
-        {
-            IReadOnlyList<string> devices = PlatformServices.Current.ScreenRecording.GetSupportedDevices();
-            bool windowsDevice = source.Equals(FFmpegCaptureDevice.GDIGrab.Value, StringComparison.OrdinalIgnoreCase) ||
-                source.Equals(FFmpegCaptureDevice.DDAGrab.Value, StringComparison.OrdinalIgnoreCase);
-            if (devices.Contains(source, StringComparer.OrdinalIgnoreCase)) return windowsDevice ? null : source;
-            return windowsDevice && devices.Count > 0 ? devices[0] : null;
-        }
-
-        private void AppendPlatformInput(StringBuilder args)
-        {
-            IScreenRecordingService recording = PlatformServices.Current.ScreenRecording;
-            FFmpegVideoInput video = recording.CreateVideoInput(CreatePlatformRequest());
-            FFmpegAudioInput audio = FFmpeg.IsAudioSourceSelected
-                ? recording.CreateAudioInput(FFmpeg.AudioSource, video.UsesWallclockTimestamps)
-                : null;
-
-            DisposeVideoSource();
-            pendingVideoSource = video.Source;
-            if (audio != null)
-            {
-                args.Append(video.InputArguments).Append(' ');
-                args.Append(audio.InputArguments).Append(' ');
-                if (audio.AudioFilters.Count > 0) args.Append($"-af \"{string.Join(",", audio.AudioFilters)}\" ");
-            }
-            else
-            {
-                if (FFmpeg.IsAudioSourceSelected)
-                {
-                    AppendInputDevice(args, "dshow", true);
-                    args.Append($"-i audio={Helpers.EscapeCLIText(FFmpeg.AudioSource)} ");
-                }
-                args.Append(video.InputArguments).Append(' ');
-            }
-            if (video.VideoFilters.Count > 0) args.Append($"-vf \"{string.Join(",", video.VideoFilters)}\" ");
         }
 
         private void AppendInputDevice(StringBuilder args, string inputDevice, bool audioSource)

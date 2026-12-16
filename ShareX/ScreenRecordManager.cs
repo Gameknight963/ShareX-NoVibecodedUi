@@ -25,7 +25,6 @@
 #endregion License Information (GPL v3)
 
 using ShareX.HelpersLib;
-using ShareX.Platform;
 using ShareX.MediaLib;
 using ShareX.Properties;
 using ShareX.ScreenCaptureLib;
@@ -153,7 +152,7 @@ namespace ShareX
                         captureRectangle = CaptureHelpers.GetActiveWindowRectangle();
                     }
 
-                    IntPtr handle = new(PlatformServices.Current.Windows.GetActiveWindowHandle());
+                    IntPtr handle = NativeMethods.GetForegroundWindow();
                     WindowInfo activeWindowInfo = new WindowInfo(handle);
                     metadata.UpdateInfo(activeWindowInfo);
                     break;

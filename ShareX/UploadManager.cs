@@ -26,7 +26,6 @@
 
 using ShareX.HelpersLib;
 using ShareX.IndexerLib;
-using ShareX.Platform;
 using ShareX.Properties;
 using ShareX.UploadersLib;
 using System;
@@ -106,7 +105,7 @@ namespace ShareX
                 }
                 else
                 {
-                    ofd.InitialDirectory = PlatformServices.Current.Paths.GetDesktopDirectory();
+                    ofd.InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
                 }
 
                 ofd.Multiselect = true;
@@ -132,7 +131,7 @@ namespace ShareX
             }
             else
             {
-                initialDirectory = PlatformServices.Current.Paths.GetDesktopDirectory();
+                initialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
             }
             string selectedPath = FileHelpers.BrowseFolder("ShareX-NVU - " + Resources.UploadManager_UploadFolder_Folder_upload, initialDirectory);
 

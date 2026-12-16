@@ -24,7 +24,6 @@
 
 #endregion License Information (GPL v3)
 
-using ShareX.Platform;
 using System;
 using System.IO;
 using System.IO.Pipes;
@@ -57,8 +56,8 @@ namespace ShareX.HelpersLib
 
         public SingleInstanceManager(string mutexName, string pipeName, bool isSingleInstance, string[] args)
         {
-            MutexName = PlatformServices.Current.SystemInfo.GetSingleInstanceMutexName(mutexName);
-            PipeName = PlatformServices.Current.SystemInfo.GetSingleInstancePipeName(pipeName);
+            MutexName = mutexName;
+            PipeName = pipeName;
             IsSingleInstance = isSingleInstance;
 
             mutex = new MutexManager(MutexName, 0);
@@ -95,7 +94,14 @@ namespace ShareX.HelpersLib
 
                 try
                 {
-                    using (NamedPipeServerStream namedPipeServer = CreatePipeServer())
+                    PipeSecurity pipeSecurity = new PipeSecurity();
+
+                    using (WindowsIdentity identity = WindowsIdentity.GetCurrent())
+                    {
+                        pipeSecurity.AddAccessRule(new PipeAccessRule(identity.User, PipeAccessRights.ReadWrite, AccessControlType.Allow));
+                    }
+
+                    using (NamedPipeServerStream namedPipeServer = NamedPipeServerStreamAcl.Create(PipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 0, 0, pipeSecurity))
                     {
                         namedPipeServerCreated = true;
 
@@ -136,26 +142,6 @@ namespace ShareX.HelpersLib
             }
         }
 
-        private NamedPipeServerStream CreatePipeServer()
-        {
-            if (!OperatingSystem.IsWindows())
-            {
-                return new(PipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte,
-                    PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-            }
-
-            // Keep the existing Windows ACL: CurrentUserOnly also checks elevation on Windows.
-            PipeSecurity pipeSecurity = new();
-
-            using (WindowsIdentity identity = WindowsIdentity.GetCurrent())
-            {
-                pipeSecurity.AddAccessRule(new(identity.User, PipeAccessRights.ReadWrite, AccessControlType.Allow));
-            }
-
-            return NamedPipeServerStreamAcl.Create(PipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte,
-                PipeOptions.Asynchronous, 0, 0, pipeSecurity);
-        }
-
         private void RedirectArgumentsToFirstInstance(string[] args)
         {
             try
@@ -187,9 +173,14 @@ namespace ShareX.HelpersLib
         // This instance was usually started by the foreground process (for example Explorer), so it passes that right on to the first instance.
         private static void AllowFirstInstanceToSetForeground(NamedPipeClientStream namedPipeClient)
         {
+            if (!OperatingSystem.IsWindows()) return;
+
             try
             {
-                PlatformServices.Current.ApplicationLaunch.AllowPipeServerToTakeForeground(namedPipeClient.SafePipeHandle);
+                if (NativeMethods.GetNamedPipeServerProcessId(namedPipeClient.SafePipeHandle, out uint processId))
+                {
+                    NativeMethods.AllowSetForegroundWindow(processId);
+                }
             }
             catch (Exception e)
             {

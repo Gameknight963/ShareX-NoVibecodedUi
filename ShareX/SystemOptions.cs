@@ -24,13 +24,16 @@
 
 #endregion License Information (GPL v3)
 
-using ShareX.Platform;
+using Microsoft.Win32;
+using ShareX.HelpersLib;
 using System;
 
 namespace ShareX
 {
     public static class SystemOptions
     {
+        private const string RegistryPath = @"SOFTWARE\ShareX";
+
         public static bool DisableUpdateCheck { get; private set; }
         public static bool DisableUpload { get; private set; }
         public static bool DisableLogging { get; private set; }
@@ -46,7 +49,20 @@ namespace ShareX
 
         private static bool GetSystemOptionBoolean(string name)
         {
-            object value = PlatformServices.Current.Preferences.GetPolicy(name);
+            object value = RegistryHelpers.GetValue(RegistryPath, name, RegistryHive.LocalMachine);
+
+            if (value != null)
+            {
+                try
+                {
+                    return Convert.ToBoolean(value);
+                }
+                catch
+                {
+                }
+            }
+
+            value = RegistryHelpers.GetValue(RegistryPath, name, RegistryHive.CurrentUser);
 
             if (value != null)
             {
@@ -64,7 +80,14 @@ namespace ShareX
 
         private static string GetSystemOptionString(string name)
         {
-            return PlatformServices.Current.Preferences.GetPolicy(name) as string;
+            string value = RegistryHelpers.GetValueString(RegistryPath, name, RegistryHive.LocalMachine);
+
+            if (value == null)
+            {
+                value = RegistryHelpers.GetValueString(RegistryPath, name, RegistryHive.CurrentUser);
+            }
+
+            return value;
         }
     }
 }
