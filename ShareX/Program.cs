@@ -379,6 +379,7 @@ namespace ShareX
 
             DebugHelper.WriteLine("Avalonia init started.");
             Application.AddMessageFilter(new WinFormsAvaloniaMessageFilter());
+            EditorServices.DesktopWallpaper ??= new ImageEditorDesktopWallpaperService(PlatformServices.Current.Wallpaper);
             AvaloniaIntegration.Initialize();
             DebugHelper.WriteLine("Avalonia init finished.");
 
