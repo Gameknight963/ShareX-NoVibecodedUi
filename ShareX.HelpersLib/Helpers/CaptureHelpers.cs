@@ -132,7 +132,7 @@ namespace ShareX.HelpersLib
         }
         public static void SetCursorPosition(int x, int y)
         {
-            NativeMethods.SetCursorPos(x, y);
+            PlatformServices.Current.Windows.SetCursorPosition(new(x, y));
         }
 
         public static void SetCursorPosition(Point position)

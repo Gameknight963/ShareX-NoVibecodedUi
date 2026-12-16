@@ -25,6 +25,7 @@
 #endregion License Information (GPL v3)
 
 using ShareX.HelpersLib;
+using ShareX.Platform;
 using ShareX.HistoryLib;
 using ShareX.ImageEditor.Hosting;
 using ShareX.ImageEffectsLib;
@@ -1121,9 +1122,9 @@ namespace ShareX
 
             try
             {
-                IntPtr handle = NativeMethods.GetForegroundWindow();
+                IntPtr handle = new(PlatformServices.Current.Windows.GetActiveWindowHandle());
 
-                if (handle.ToInt32() > 0)
+                if (handle != IntPtr.Zero)
                 {
                     BorderlessWindowManager.ToggleBorderlessWindow(handle, taskSettings.ToolsSettings.BorderlessWindowSettings.ExcludeTaskbarArea);
 
@@ -1142,9 +1143,9 @@ namespace ShareX
 
             try
             {
-                IntPtr handle = NativeMethods.GetForegroundWindow();
+                IntPtr handle = new(PlatformServices.Current.Windows.GetActiveWindowHandle());
 
-                if (handle.ToInt32() > 0)
+                if (handle != IntPtr.Zero)
                 {
                     WindowInfo windowInfo = new WindowInfo(handle);
                     windowInfo.TopMost = !windowInfo.TopMost;

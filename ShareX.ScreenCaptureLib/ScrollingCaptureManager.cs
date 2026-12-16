@@ -25,6 +25,7 @@
 #endregion License Information (GPL v3)
 
 using ShareX.HelpersLib;
+using ShareX.Platform;
 using System;
 using System.Diagnostics;
 using System.Drawing;
@@ -109,7 +110,7 @@ namespace ShareX.ScreenCaptureLib
                     if (Options.AutoScrollTop)
                     {
                         InputHelpers.SendKeyPress(VirtualKeyCode.HOME);
-                        NativeMethods.SendMessage(selectedWindow.Handle, (int)WindowsMessages.VSCROLL, (int)ScrollBarCommands.SB_TOP, 0);
+                        PlatformServices.Current.Input.ScrollWindow(selectedWindow.Handle.ToInt64(), WindowScrollCommand.Top);
 
                         await Task.Delay(Options.ScrollDelay);
                     }
@@ -145,7 +146,7 @@ namespace ShareX.ScreenCaptureLib
                             case ScrollMethod.ScrollMessage:
                                 for (int i = 0; i < Options.ScrollAmount; i++)
                                 {
-                                    NativeMethods.SendMessage(selectedWindow.Handle, (int)WindowsMessages.VSCROLL, (int)ScrollBarCommands.SB_LINEDOWN, 0);
+                                    PlatformServices.Current.Input.ScrollWindow(selectedWindow.Handle.ToInt64(), WindowScrollCommand.LineDown);
                                 }
                                 break;
                         }

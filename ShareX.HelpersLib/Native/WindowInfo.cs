@@ -24,6 +24,7 @@
 
 #endregion License Information (GPL v3)
 
+using ShareX.Platform;
 using System;
 using System.Diagnostics;
 using System.Drawing;
@@ -186,7 +187,7 @@ namespace ShareX.HelpersLib
         {
             if (IsHandleCreated)
             {
-                NativeMethods.SetForegroundWindow(Handle);
+                PlatformServices.Current.Windows.ActivateWindow(Handle.ToInt64());
             }
         }
 

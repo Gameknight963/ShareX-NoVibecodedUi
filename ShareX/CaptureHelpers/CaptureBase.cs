@@ -25,6 +25,7 @@
 #endregion License Information (GPL v3)
 
 using ShareX.HelpersLib;
+using ShareX.Platform;
 using System;
 using System.Drawing;
 using System.Threading;
@@ -155,7 +156,7 @@ namespace ShareX
         {
             TaskMetadata metadata = new TaskMetadata();
 
-            IntPtr handle = NativeMethods.GetForegroundWindow();
+            IntPtr handle = new(PlatformServices.Current.Windows.GetActiveWindowHandle());
             WindowInfo windowInfo = new WindowInfo(handle);
 
             if ((ignoreProcess == null || !windowInfo.ProcessName.Equals(ignoreProcess, StringComparison.OrdinalIgnoreCase)) &&

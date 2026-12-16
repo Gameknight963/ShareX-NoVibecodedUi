@@ -24,6 +24,7 @@
 
 #endregion License Information (GPL v3)
 
+using ShareX.Platform;
 using System.Drawing;
 using System.Windows.Forms;
 
@@ -47,9 +48,7 @@ namespace ShareX.HelpersLib
 
         public static bool SendKeyPress(VirtualKeyCode keyCode)
         {
-            InputManager inputManager = new InputManager();
-            inputManager.AddKeyPress(keyCode);
-            return inputManager.SendInputs();
+            return PlatformServices.Current.Input.SendKeyPress((int)keyCode);
         }
 
         public static bool SendKeyPressModifiers(VirtualKeyCode keyCode, params VirtualKeyCode[] modifiers)
@@ -113,7 +112,13 @@ namespace ShareX.HelpersLib
 
         public static bool SendMouseWheel(int delta)
         {
-            InputManager inputManager = new InputManager();
+            // The platform contract uses whole detents. Preserve Windows callers that send partial wheel deltas.
+            if (delta % 120 == 0)
+            {
+                return PlatformServices.Current.Input.SendMouseWheel(delta / 120);
+            }
+
+            InputManager inputManager = new();
             inputManager.AddMouseWheel(delta);
             return inputManager.SendInputs();
         }
