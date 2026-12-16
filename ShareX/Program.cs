@@ -346,6 +346,7 @@ namespace ShareX
         private static void Run()
         {
             ApplicationConfiguration.Initialize();
+            PlatformServices.Current.Session.Initialize(OnError);
 
             DebugHelper.WriteLine("ShareX-NVU starting.");
             DebugHelper.WriteLine("Version: " + VersionText);

@@ -24,6 +24,7 @@
 
 #endregion License Information (GPL v3)
 
+using ShareX.Platform;
 using System;
 using System.IO;
 using System.IO.Pipes;
@@ -56,8 +57,8 @@ namespace ShareX.HelpersLib
 
         public SingleInstanceManager(string mutexName, string pipeName, bool isSingleInstance, string[] args)
         {
-            MutexName = mutexName;
-            PipeName = pipeName;
+            MutexName = PlatformServices.Current.SystemInfo.GetSingleInstanceMutexName(mutexName);
+            PipeName = PlatformServices.Current.SystemInfo.GetSingleInstancePipeName(pipeName);
             IsSingleInstance = isSingleInstance;
 
             mutex = new MutexManager(MutexName, 0);
@@ -173,14 +174,9 @@ namespace ShareX.HelpersLib
         // This instance was usually started by the foreground process (for example Explorer), so it passes that right on to the first instance.
         private static void AllowFirstInstanceToSetForeground(NamedPipeClientStream namedPipeClient)
         {
-            if (!OperatingSystem.IsWindows()) return;
-
             try
             {
-                if (NativeMethods.GetNamedPipeServerProcessId(namedPipeClient.SafePipeHandle, out uint processId))
-                {
-                    NativeMethods.AllowSetForegroundWindow(processId);
-                }
+                PlatformServices.Current.ApplicationLaunch.AllowPipeServerToTakeForeground(namedPipeClient.SafePipeHandle);
             }
             catch (Exception e)
             {
