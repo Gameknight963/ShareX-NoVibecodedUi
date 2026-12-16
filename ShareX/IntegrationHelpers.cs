@@ -1,4 +1,4 @@
-﻿#region License Information (GPL v3)
+#region License Information (GPL v3)
 
 /*
     ShareX - A program that allows you to take screenshots and share any file type
@@ -25,6 +25,7 @@
 #endregion License Information (GPL v3)
 
 using ShareX.HelpersLib;
+using ShareX.Platform;
 using ShareX.Properties;
 using System;
 using System.IO;
@@ -34,75 +35,58 @@ namespace ShareX
 {
     public static class IntegrationHelpers
     {
-        private static readonly string ApplicationPath = $"\"{Application.ExecutablePath}\"";
-        private static readonly string FileIconPath = $"\"{FileHelpers.GetAbsolutePath("ShareX_File_Icon.ico")}\"";
+        private static readonly ShellMenuEntry UploadMenu = new(Program.AppName, Resources.IntegrationHelpers_UploadWithShareX,
+            Application.ExecutablePath, [], ShellMenuTarget.FilesAndFolders);
+        private static readonly ShellMenuEntry EditMenu = new("ShareXImageEditor", Resources.IntegrationHelpers_EditWithShareX,
+            Application.ExecutablePath, ["-ImageEditor"], ShellMenuTarget.Images);
+        private static readonly FileAssociation CustomUploaderAssociation = new(".sxcu", "ShareX.sxcu", "ShareX custom uploader",
+            "application/x-sharex-custom-uploader", Application.ExecutablePath, ["-CustomUploader"])
+        {
+            Icon = FileHelpers.GetAbsolutePath("ShareX_File_Icon.ico")
+        };
+        private static readonly FileAssociation ImageEffectAssociation = new(".sxie", "ShareX.sxie", "ShareX image effect",
+            "application/x-sharex-image-effect", Application.ExecutablePath, ["-ImageEffect"])
+        {
+            Icon = FileHelpers.GetAbsolutePath("ShareX_File_Icon.ico")
+        };
+        private static readonly BrowserHost ChromeHost = new(BrowserFamily.Chromium, "com.getsharex.sharex",
+            FileHelpers.GetAbsolutePath("host-manifest-chrome.json"), FileHelpers.GetAbsolutePath("ShareX_NativeMessagingHost.exe"));
+        private static readonly BrowserHost FirefoxHost = new(BrowserFamily.Firefox, "ShareX",
+            FileHelpers.GetAbsolutePath("host-manifest-firefox.json"), FileHelpers.GetAbsolutePath("ShareX_NativeMessagingHost.exe"));
 
-        private static readonly string ShellExtMenuName = "ShareX";
-        private static readonly string ShellExtMenuFiles = $@"Software\Classes\*\shell\{ShellExtMenuName}";
-        private static readonly string ShellExtMenuFilesCmd = $@"{ShellExtMenuFiles}\command";
-        private static readonly string ShellExtMenuDirectory = $@"Software\Classes\Directory\shell\{ShellExtMenuName}";
-        private static readonly string ShellExtMenuDirectoryCmd = $@"{ShellExtMenuDirectory}\command";
-        private static readonly string ShellExtDesc = Resources.IntegrationHelpers_UploadWithShareX;
-        private static readonly string ShellExtIcon = $"{ApplicationPath},0";
-        private static readonly string ShellExtPath = $"{ApplicationPath} \"%1\"";
+        public static bool CheckShellContextMenuButton() => CheckShellMenu(UploadMenu);
 
-        private static readonly string ShellExtEditName = "ShareXImageEditor";
-        private static readonly string ShellExtEditImage = $@"Software\Classes\SystemFileAssociations\image\shell\{ShellExtEditName}";
-        private static readonly string ShellExtEditImageCmd = $@"{ShellExtEditImage}\command";
-        private static readonly string ShellExtEditDesc = Resources.IntegrationHelpers_EditWithShareX;
-        private static readonly string ShellExtEditIcon = $"{ApplicationPath},0";
-        private static readonly string ShellExtEditPath = $"{ApplicationPath} -ImageEditor \"%1\"";
+        public static void CreateShellContextMenuButton(bool create) => SetShellMenu(UploadMenu, create);
 
-        private static readonly string ShellCustomUploaderExtensionPath = @"Software\Classes\.sxcu";
-        private static readonly string ShellCustomUploaderExtensionValue = "ShareX.sxcu";
-        private static readonly string ShellCustomUploaderAssociatePath = $@"Software\Classes\{ShellCustomUploaderExtensionValue}";
-        private static readonly string ShellCustomUploaderAssociateValue = "ShareX custom uploader";
-        private static readonly string ShellCustomUploaderIconPath = $@"{ShellCustomUploaderAssociatePath}\DefaultIcon";
-        private static readonly string ShellCustomUploaderIconValue = $"{FileIconPath}";
-        private static readonly string ShellCustomUploaderCommandPath = $@"{ShellCustomUploaderAssociatePath}\shell\open\command";
-        private static readonly string ShellCustomUploaderCommandValue = $"{ApplicationPath} -CustomUploader \"%1\"";
+        public static bool CheckEditShellContextMenuButton() => CheckShellMenu(EditMenu);
 
-        private static readonly string ShellImageEffectExtensionPath = @"Software\Classes\.sxie";
-        private static readonly string ShellImageEffectExtensionValue = "ShareX.sxie";
-        private static readonly string ShellImageEffectAssociatePath = $@"Software\Classes\{ShellImageEffectExtensionValue}";
-        private static readonly string ShellImageEffectAssociateValue = "ShareX image effect";
-        private static readonly string ShellImageEffectIconPath = $@"{ShellImageEffectAssociatePath}\DefaultIcon";
-        private static readonly string ShellImageEffectIconValue = $"{FileIconPath}";
-        private static readonly string ShellImageEffectCommandPath = $@"{ShellImageEffectAssociatePath}\shell\open\command";
-        private static readonly string ShellImageEffectCommandValue = $"{ApplicationPath} -ImageEffect \"%1\"";
+        public static void CreateEditShellContextMenuButton(bool create) => SetShellMenu(EditMenu, create);
 
-        private static readonly string ChromeNativeMessagingHosts = @"SOFTWARE\Google\Chrome\NativeMessagingHosts\com.getsharex.sharex";
-        private static readonly string FirefoxNativeMessagingHosts = @"SOFTWARE\Mozilla\NativeMessagingHosts\ShareX";
-        private static readonly string ChromeHostManifestFilePath = FileHelpers.GetAbsolutePath("host-manifest-chrome.json");
-        private static readonly string FirefoxHostManifestFilePath = FileHelpers.GetAbsolutePath("host-manifest-firefox.json");
-
-        public static bool CheckShellContextMenuButton()
+        private static bool CheckShellMenu(ShellMenuEntry entry)
         {
             try
             {
-                return RegistryHelpers.CheckStringValue(ShellExtMenuFilesCmd, null, ShellExtPath) &&
-                    RegistryHelpers.CheckStringValue(ShellExtMenuDirectoryCmd, null, ShellExtPath);
+                return PlatformServices.Current.ShellIntegration.IsRegistered(entry);
             }
             catch (Exception e)
             {
                 DebugHelper.WriteException(e);
+                return false;
             }
-
-            return false;
         }
 
-        public static void CreateShellContextMenuButton(bool create)
+        private static void SetShellMenu(ShellMenuEntry entry, bool enabled)
         {
             try
             {
-                if (create)
+                IShellIntegrationService integration = PlatformServices.Current.ShellIntegration;
+                if (enabled)
                 {
-                    UnregisterShellContextMenuButton();
-                    RegisterShellContextMenuButton();
+                    integration.Register(entry);
                 }
                 else
                 {
-                    UnregisterShellContextMenuButton();
+                    integration.Unregister(entry);
                 }
             }
             catch (Exception e)
@@ -111,49 +95,39 @@ namespace ShareX
             }
         }
 
-        private static void RegisterShellContextMenuButton()
-        {
-            RegistryHelpers.CreateRegistry(ShellExtMenuFiles, ShellExtDesc);
-            RegistryHelpers.CreateRegistry(ShellExtMenuFiles, "Icon", ShellExtIcon);
-            RegistryHelpers.CreateRegistry(ShellExtMenuFilesCmd, ShellExtPath);
+        public static bool CheckCustomUploaderExtension() => CheckFileAssociation(CustomUploaderAssociation);
 
-            RegistryHelpers.CreateRegistry(ShellExtMenuDirectory, ShellExtDesc);
-            RegistryHelpers.CreateRegistry(ShellExtMenuDirectory, "Icon", ShellExtIcon);
-            RegistryHelpers.CreateRegistry(ShellExtMenuDirectoryCmd, ShellExtPath);
-        }
+        public static void CreateCustomUploaderExtension(bool create) => SetFileAssociation(CustomUploaderAssociation, create);
 
-        private static void UnregisterShellContextMenuButton()
-        {
-            RegistryHelpers.RemoveRegistry(ShellExtMenuFiles);
-            RegistryHelpers.RemoveRegistry(ShellExtMenuDirectory);
-        }
+        public static bool CheckImageEffectExtension() => CheckFileAssociation(ImageEffectAssociation);
 
-        public static bool CheckEditShellContextMenuButton()
+        public static void CreateImageEffectExtension(bool create) => SetFileAssociation(ImageEffectAssociation, create);
+
+        private static bool CheckFileAssociation(FileAssociation association)
         {
             try
             {
-                return RegistryHelpers.CheckStringValue(ShellExtEditImageCmd, null, ShellExtEditPath);
+                return PlatformServices.Current.ShellIntegration.IsAssociated(association);
             }
             catch (Exception e)
             {
                 DebugHelper.WriteException(e);
+                return false;
             }
-
-            return false;
         }
 
-        public static void CreateEditShellContextMenuButton(bool create)
+        private static void SetFileAssociation(FileAssociation association, bool enabled)
         {
             try
             {
-                if (create)
+                IShellIntegrationService integration = PlatformServices.Current.ShellIntegration;
+                if (enabled)
                 {
-                    UnregisterEditShellContextMenuButton();
-                    RegisterEditShellContextMenuButton();
+                    integration.Associate(association);
                 }
                 else
                 {
-                    UnregisterEditShellContextMenuButton();
+                    integration.RemoveAssociation(association);
                 }
             }
             catch (Exception e)
@@ -162,216 +136,74 @@ namespace ShareX
             }
         }
 
-        private static void RegisterEditShellContextMenuButton()
-        {
-            RegistryHelpers.CreateRegistry(ShellExtEditImage, ShellExtEditDesc);
-            RegistryHelpers.CreateRegistry(ShellExtEditImage, "Icon", ShellExtEditIcon);
-            RegistryHelpers.CreateRegistry(ShellExtEditImageCmd, ShellExtEditPath);
-        }
+        public static bool CheckChromeExtensionSupport() => CheckBrowserHost(ChromeHost);
 
-        private static void UnregisterEditShellContextMenuButton()
-        {
-            RegistryHelpers.RemoveRegistry(ShellExtEditImage);
-        }
+        public static void CreateChromeExtensionSupport(bool create) => SetBrowserHost(ChromeHost, create);
 
-        public static bool CheckCustomUploaderExtension()
+        public static bool CheckFirefoxAddonSupport() => CheckBrowserHost(FirefoxHost);
+
+        public static void CreateFirefoxAddonSupport(bool create) => SetBrowserHost(FirefoxHost, create);
+
+        private static bool CheckBrowserHost(BrowserHost host)
         {
             try
             {
-                return RegistryHelpers.CheckStringValue(ShellCustomUploaderExtensionPath, null, ShellCustomUploaderExtensionValue) &&
-                    RegistryHelpers.CheckStringValue(ShellCustomUploaderCommandPath, null, ShellCustomUploaderCommandValue);
+                return PlatformServices.Current.ShellIntegration.IsBrowserHostRegistered(host);
             }
             catch (Exception e)
             {
                 DebugHelper.WriteException(e);
+                return false;
             }
-
-            return false;
         }
 
-        public static void CreateCustomUploaderExtension(bool create)
+        private static void SetBrowserHost(BrowserHost host, bool enabled)
         {
             try
             {
-                if (create)
+                IShellIntegrationService integration = PlatformServices.Current.ShellIntegration;
+                if (enabled)
                 {
-                    UnregisterCustomUploaderExtension();
-                    RegisterCustomUploaderExtension();
+                    integration.RegisterBrowserHost(host);
                 }
                 else
                 {
-                    UnregisterCustomUploaderExtension();
+                    integration.UnregisterBrowserHost(host);
                 }
             }
             catch (Exception e)
             {
                 DebugHelper.WriteException(e);
             }
-        }
-
-        private static void RegisterCustomUploaderExtension()
-        {
-            RegistryHelpers.CreateRegistry(ShellCustomUploaderExtensionPath, ShellCustomUploaderExtensionValue);
-            RegistryHelpers.CreateRegistry(ShellCustomUploaderAssociatePath, ShellCustomUploaderAssociateValue);
-            RegistryHelpers.CreateRegistry(ShellCustomUploaderIconPath, ShellCustomUploaderIconValue);
-            RegistryHelpers.CreateRegistry(ShellCustomUploaderCommandPath, ShellCustomUploaderCommandValue);
-
-            NativeMethods.SHChangeNotify(HChangeNotifyEventID.SHCNE_ASSOCCHANGED, HChangeNotifyFlags.SHCNF_FLUSH, IntPtr.Zero, IntPtr.Zero);
-        }
-
-        private static void UnregisterCustomUploaderExtension()
-        {
-            RegistryHelpers.RemoveRegistry(ShellCustomUploaderExtensionPath);
-            RegistryHelpers.RemoveRegistry(ShellCustomUploaderAssociatePath);
-        }
-
-        public static bool CheckImageEffectExtension()
-        {
-            try
-            {
-                return RegistryHelpers.CheckStringValue(ShellImageEffectExtensionPath, null, ShellImageEffectExtensionValue) &&
-                    RegistryHelpers.CheckStringValue(ShellImageEffectCommandPath, null, ShellImageEffectCommandValue);
-            }
-            catch (Exception e)
-            {
-                DebugHelper.WriteException(e);
-            }
-
-            return false;
-        }
-
-        public static void CreateImageEffectExtension(bool create)
-        {
-            try
-            {
-                if (create)
-                {
-                    UnregisterImageEffectExtension();
-                    RegisterImageEffectExtension();
-                }
-                else
-                {
-                    UnregisterImageEffectExtension();
-                }
-            }
-            catch (Exception e)
-            {
-                DebugHelper.WriteException(e);
-            }
-        }
-
-        private static void RegisterImageEffectExtension()
-        {
-            RegistryHelpers.CreateRegistry(ShellImageEffectExtensionPath, ShellImageEffectExtensionValue);
-            RegistryHelpers.CreateRegistry(ShellImageEffectAssociatePath, ShellImageEffectAssociateValue);
-            RegistryHelpers.CreateRegistry(ShellImageEffectIconPath, ShellImageEffectIconValue);
-            RegistryHelpers.CreateRegistry(ShellImageEffectCommandPath, ShellImageEffectCommandValue);
-
-            NativeMethods.SHChangeNotify(HChangeNotifyEventID.SHCNE_ASSOCCHANGED, HChangeNotifyFlags.SHCNF_FLUSH, IntPtr.Zero, IntPtr.Zero);
-        }
-
-        private static void UnregisterImageEffectExtension()
-        {
-            RegistryHelpers.RemoveRegistry(ShellImageEffectExtensionPath);
-            RegistryHelpers.RemoveRegistry(ShellImageEffectAssociatePath);
-        }
-
-        public static bool CheckChromeExtensionSupport()
-        {
-            try
-            {
-                return RegistryHelpers.CheckStringValue(ChromeNativeMessagingHosts, null, ChromeHostManifestFilePath) && File.Exists(ChromeHostManifestFilePath);
-            }
-            catch (Exception e)
-            {
-                DebugHelper.WriteException(e);
-            }
-
-            return false;
-        }
-
-        public static void CreateChromeExtensionSupport(bool create)
-        {
-            try
-            {
-                if (create)
-                {
-                    UnregisterChromeExtensionSupport();
-                    RegisterChromeExtensionSupport();
-                }
-                else
-                {
-                    UnregisterChromeExtensionSupport();
-                }
-            }
-            catch (Exception e)
-            {
-                DebugHelper.WriteException(e);
-            }
-        }
-
-        private static void RegisterChromeExtensionSupport()
-        {
-            RegistryHelpers.CreateRegistry(ChromeNativeMessagingHosts, ChromeHostManifestFilePath);
-        }
-
-        private static void UnregisterChromeExtensionSupport()
-        {
-            RegistryHelpers.RemoveRegistry(ChromeNativeMessagingHosts);
-        }
-
-        public static bool CheckFirefoxAddonSupport()
-        {
-            try
-            {
-                return RegistryHelpers.CheckStringValue(FirefoxNativeMessagingHosts, null, FirefoxHostManifestFilePath) && File.Exists(FirefoxHostManifestFilePath);
-            }
-            catch (Exception e)
-            {
-                DebugHelper.WriteException(e);
-            }
-
-            return false;
-        }
-
-        public static void CreateFirefoxAddonSupport(bool create)
-        {
-            try
-            {
-                if (create)
-                {
-                    UnregisterFirefoxAddonSupport();
-                    RegisterFirefoxAddonSupport();
-                }
-                else
-                {
-                    UnregisterFirefoxAddonSupport();
-                }
-            }
-            catch (Exception e)
-            {
-                DebugHelper.WriteException(e);
-            }
-        }
-
-        private static void RegisterFirefoxAddonSupport()
-        {
-            RegistryHelpers.CreateRegistry(FirefoxNativeMessagingHosts, FirefoxHostManifestFilePath);
-        }
-
-        private static void UnregisterFirefoxAddonSupport()
-        {
-            RegistryHelpers.RemoveRegistry(FirefoxNativeMessagingHosts);
         }
 
         public static bool CheckSendToMenuButton()
         {
-            return ShortcutHelpers.CheckShortcut(Environment.SpecialFolder.SendTo, "ShareX", Application.ExecutablePath);
+            try
+            {
+                return PlatformServices.Current.ShellIntegration.IsInSendTo(Program.AppName, Application.ExecutablePath);
+            }
+            catch (Exception e)
+            {
+                DebugHelper.WriteException(e);
+                return false;
+            }
         }
 
         public static bool CreateSendToMenuButton(bool create)
         {
-            return ShortcutHelpers.SetShortcut(create, Environment.SpecialFolder.SendTo, "ShareX", Application.ExecutablePath);
+            try
+            {
+                IShellIntegrationService integration = PlatformServices.Current.ShellIntegration;
+                integration.SetInSendTo(Program.AppName, Application.ExecutablePath, create);
+                return integration.IsInSendTo(Program.AppName, Application.ExecutablePath) == create;
+            }
+            catch (Exception e)
+            {
+                DebugHelper.WriteException(e);
+                e.ShowError();
+                return false;
+            }
         }
 
         public static bool CheckSteamShowInApp()
@@ -413,8 +245,8 @@ namespace ShareX
             CreateCustomUploaderExtension(false);
             CreateImageEffectExtension(false);
             CreateSendToMenuButton(false);
-            UnregisterChromeExtensionSupport();
-            UnregisterFirefoxAddonSupport();
+            CreateChromeExtensionSupport(false);
+            CreateFirefoxAddonSupport(false);
         }
     }
 }

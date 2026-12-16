@@ -24,6 +24,7 @@
 
 #endregion License Information (GPL v3)
 
+using ShareX.Platform;
 using System;
 using System.Security.Cryptography;
 using System.Text;
@@ -51,7 +52,9 @@ namespace ShareX.HelpersLib
 
         public static string Encrypt(byte[] data, byte[] optionalEntropy = null, DataProtectionScope scope = DataProtectionScope.CurrentUser)
         {
-            byte[] encryptedData = ProtectedData.Protect(data, optionalEntropy, scope);
+            byte[] encryptedData = scope == DataProtectionScope.CurrentUser
+                ? PlatformServices.Current.Secrets.Protect(data, optionalEntropy)
+                : ProtectedData.Protect(data, optionalEntropy, scope);
             return Convert.ToBase64String(encryptedData);
         }
 
@@ -73,7 +76,9 @@ namespace ShareX.HelpersLib
 
         public static string Decrypt(byte[] encryptedData, byte[] optionalEntropy = null, DataProtectionScope scope = DataProtectionScope.CurrentUser)
         {
-            byte[] decryptedData = ProtectedData.Unprotect(encryptedData, optionalEntropy, scope);
+            byte[] decryptedData = scope == DataProtectionScope.CurrentUser
+                ? PlatformServices.Current.Secrets.Unprotect(encryptedData, optionalEntropy)
+                : ProtectedData.Unprotect(encryptedData, optionalEntropy, scope);
             return Encoding.UTF8.GetString(decryptedData);
         }
     }

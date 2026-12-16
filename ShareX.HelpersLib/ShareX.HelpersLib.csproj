@@ -9,4 +9,7 @@
   <ItemGroup>
     <PackageReference Include="Newtonsoft.Json" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\ShareX.Platform\ShareX.Platform.csproj" />
+  </ItemGroup>
 </Project>

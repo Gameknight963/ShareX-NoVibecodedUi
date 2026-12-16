@@ -257,7 +257,7 @@ namespace ShareX
                     }
                 }
 
-                return Path.Combine(PersonalFolder, "Screenshots");
+                return PlatformServices.Current.Paths.GetDefaultScreenshotsFolder(AppName, PersonalFolder);
             }
         }
 
