@@ -25,6 +25,7 @@
 #endregion License Information (GPL v3)
 
 using ShareX.Platform;
+using ShareX.Platform.Imaging;
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -163,10 +164,11 @@ namespace ShareX.HelpersLib
 
         public static Color GetPixelColor(int x, int y)
         {
-            IntPtr hdc = NativeMethods.GetDC(IntPtr.Zero);
-            uint pixel = NativeMethods.GetPixel(hdc, x, y);
-            NativeMethods.ReleaseDC(IntPtr.Zero, hdc);
-            return Color.FromArgb((int)(pixel & 0x000000FF), (int)(pixel & 0x0000FF00) >> 8, (int)(pixel & 0x00FF0000) >> 16);
+            using IScreenPixelSampler sampler = PlatformServices.Current.ScreenCapture.CreatePixelSamplerAsync().GetAwaiter().GetResult();
+            PixelBuffer pixels = sampler.Read(new(x, y, 1, 1));
+            if (pixels == null || pixels.Pixels[3] == 0) return Color.FromArgb(255, 255, 255);
+
+            return Color.FromArgb(pixels.Pixels[2], pixels.Pixels[1], pixels.Pixels[0]);
         }
 
         public static Color GetPixelColor(Point position)
