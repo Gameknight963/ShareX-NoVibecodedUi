@@ -24,9 +24,9 @@
 
 #endregion License Information (GPL v3)
 
-using Microsoft.Win32;
 using Newtonsoft.Json.Linq;
 using ShareX.HelpersLib.Properties;
+using ShareX.Platform;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -34,13 +34,11 @@ using System.Drawing;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Media;
 using System.Net.NetworkInformation;
 using System.Reflection;
 using System.Resources;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
-using System.Security.Principal;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -399,14 +397,7 @@ namespace ShareX.HelpersLib
         {
             if (stream != null)
             {
-                Task.Run(() =>
-                {
-                    using (stream)
-                    using (SoundPlayer soundPlayer = new SoundPlayer(stream))
-                    {
-                        soundPlayer.PlaySync();
-                    }
-                });
+                Task.Run(() => PlaySound(stream));
             }
         }
 
@@ -414,13 +405,17 @@ namespace ShareX.HelpersLib
         {
             if (!string.IsNullOrEmpty(filePath) && File.Exists(filePath))
             {
-                Task.Run(() =>
-                {
-                    using (SoundPlayer soundPlayer = new SoundPlayer(filePath))
-                    {
-                        soundPlayer.PlaySync();
-                    }
-                });
+                Task.Run(() => PlatformServices.Current.Sounds.PlayFile(filePath));
+            }
+        }
+
+        private static void PlaySound(Stream stream)
+        {
+            using (stream)
+            using (MemoryStream data = new())
+            {
+                stream.CopyTo(data);
+                PlatformServices.Current.Sounds.Play(data.ToArray());
             }
         }
 
@@ -583,36 +578,12 @@ namespace ShareX.HelpersLib
 
         public static bool IsAdministrator()
         {
-            try
-            {
-                using (WindowsIdentity identity = WindowsIdentity.GetCurrent())
-                {
-                    WindowsPrincipal principal = new WindowsPrincipal(identity);
-                    return principal.IsInRole(WindowsBuiltInRole.Administrator);
-                }
-            }
-            catch
-            {
-                return false;
-            }
+            return PlatformServices.Current.SystemInfo.IsElevated;
         }
 
         public static bool IsMemberOfAdministratorsGroup()
         {
-            try
-            {
-                using (WindowsIdentity identity = WindowsIdentity.GetCurrent())
-                {
-                    WindowsPrincipal principal = new WindowsPrincipal(identity);
-                    SecurityIdentifier sid = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
-                    return principal.UserClaims.Any(x => x.Value.Contains(sid.Value));
-                }
-            }
-            catch
-            {
-            }
-
-            return false;
+            return PlatformServices.Current.SystemInfo.IsAdministratorGroupMember;
         }
 
         public static string RepeatGenerator(int count, Func<string> generator)
@@ -656,12 +627,7 @@ namespace ShareX.HelpersLib
 
         public static string GetOperatingSystemProductName(bool includeBit = false)
         {
-            string productName = RegistryHelpers.GetValueString(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "ProductName", RegistryHive.LocalMachine);
-
-            if (string.IsNullOrEmpty(productName))
-            {
-                productName = Environment.OSVersion.VersionString;
-            }
+            string productName = PlatformServices.Current.SystemInfo.OperatingSystemName;
 
             if (includeBit)
             {
@@ -819,19 +785,7 @@ namespace ShareX.HelpersLib
 
         public static bool IsTabletMode()
         {
-            //int state = NativeMethods.GetSystemMetrics(SystemMetric.SM_CONVERTIBLESLATEMODE);
-            //return state == 0;
-
-            try
-            {
-                int result = (int)Registry.GetValue(@"HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\ImmersiveShell", "TabletMode", 0);
-                return result > 0;
-            }
-            catch
-            {
-            }
-
-            return false;
+            return PlatformServices.Current.SystemInfo.IsTabletMode;
         }
 
         public static string JSONFormat(string json, Newtonsoft.Json.Formatting formatting)

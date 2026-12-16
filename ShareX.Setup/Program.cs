@@ -26,6 +26,8 @@
 
 using Microsoft.Win32;
 using ShareX.HelpersLib;
+using ShareX.Platform;
+using ShareX.Platform.Windows;
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -105,6 +107,21 @@ namespace ShareX.Setup
             $"https://sourceforge.net/projects/exiftool/files/exiftool-{ExifToolVersion}_64.zip/download";
 
         private static void Main(string[] args)
+        {
+            WindowsPlatformServices platformServices = new();
+            PlatformServices.Initialize(platformServices);
+
+            try
+            {
+                Run(args);
+            }
+            finally
+            {
+                PlatformServices.Shutdown();
+            }
+        }
+
+        private static void Run(string[] args)
         {
             Console.WriteLine("ShareX-NVU setup started.");
 

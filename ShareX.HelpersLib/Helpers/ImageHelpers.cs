@@ -36,11 +36,40 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows.Forms;
 using System.Windows.Media.Imaging;
+using ShareX.Platform.Imaging;
 
 namespace ShareX.HelpersLib
 {
     public static class ImageHelpers
     {
+        public static Bitmap FromPixelBuffer(PixelBuffer pixels)
+        {
+            Bitmap bitmap = new(pixels.Width, pixels.Height, PixelFormat.Format32bppArgb);
+            try
+            {
+                BitmapData data = bitmap.LockBits(new Rectangle(0, 0, bitmap.Width, bitmap.Height),
+                    ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
+                try
+                {
+                    for (int y = 0; y < pixels.Height; y++)
+                    {
+                        Marshal.Copy(pixels.Pixels, y * pixels.Stride, IntPtr.Add(data.Scan0, y * data.Stride), pixels.Stride);
+                    }
+                }
+                finally
+                {
+                    bitmap.UnlockBits(data);
+                }
+
+                return bitmap;
+            }
+            catch
+            {
+                bitmap.Dispose();
+                throw;
+            }
+        }
+
         private const InterpolationMode DefaultInterpolationMode = InterpolationMode.HighQualityBicubic;
 
         public static Bitmap ResizeImage(Bitmap bmp, int width, int height, InterpolationMode interpolationMode = DefaultInterpolationMode)
@@ -1048,7 +1077,7 @@ namespace ShareX.HelpersLib
             return bmp;
         }
 
-        public static bool CompareImages(Bitmap bmp1, Bitmap bmp2)
+        public static unsafe bool CompareImages(Bitmap bmp1, Bitmap bmp2)
         {
             if (bmp1 != null && bmp2 != null && bmp1.Width == bmp2.Width && bmp1.Height == bmp2.Height)
             {
@@ -1057,7 +1086,9 @@ namespace ShareX.HelpersLib
 
                 try
                 {
-                    return NativeMethods.memcmp(bd1.Scan0, bd2.Scan0, bd1.Stride * bmp1.Height) == 0;
+                    ReadOnlySpan<byte> pixels1 = new(bd1.Scan0.ToPointer(), bd1.Stride * bmp1.Height);
+                    ReadOnlySpan<byte> pixels2 = new(bd2.Scan0.ToPointer(), bd2.Stride * bmp2.Height);
+                    return pixels1.SequenceEqual(pixels2);
                 }
                 finally
                 {

@@ -25,6 +25,8 @@
 #endregion License Information (GPL v3)
 
 using ShareX.HelpersLib;
+using ShareX.Platform;
+using ShareX.Platform.Windows;
 using System;
 using System.IO;
 using System.Text;
@@ -35,6 +37,21 @@ namespace ShareX.NativeMessagingHost
     internal class Program
     {
         private static void Main(string[] args)
+        {
+            WindowsPlatformServices platformServices = new();
+            PlatformServices.Initialize(platformServices);
+
+            try
+            {
+                Run(args);
+            }
+            finally
+            {
+                PlatformServices.Shutdown();
+            }
+        }
+
+        private static void Run(string[] args)
         {
             if (args.Length > 0)
             {
@@ -47,11 +64,11 @@ namespace ShareX.NativeMessagingHost
                     {
                         host.Write(input);
 
-                        string filePath = FileHelpers.GetAbsolutePath("ShareX.exe");
+                        IApplicationLaunchService applicationLaunch = PlatformServices.Current.ApplicationLaunch;
+                        string filePath = applicationLaunch.GetExecutablePath(AppContext.BaseDirectory, "ShareX");
                         string tempFilePath = FileHelpers.GetTempFilePath("json");
                         File.WriteAllText(tempFilePath, input, Encoding.UTF8);
-                        string argument = $"-NativeMessagingInput \"{tempFilePath}\"";
-                        NativeMethods.CreateProcess(filePath, argument, CreateProcessFlags.CREATE_BREAKAWAY_FROM_JOB);
+                        applicationLaunch.LaunchDetached(filePath, ["-NativeMessagingInput", tempFilePath]);
                     }
                 }
                 catch (Exception e)

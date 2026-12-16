@@ -26,6 +26,7 @@
 
 using ShareX.HelpersLib;
 using ShareX.MediaLib;
+using ShareX.Platform;
 using System;
 using System.Diagnostics;
 using System.Drawing;
@@ -150,18 +151,26 @@ namespace ShareX.ScreenCaptureLib
                 IsRecording = true;
                 stopRequested = false;
 
-                if (OutputType == ScreenRecordOutput.FFmpeg)
+                try
                 {
-                    ffmpeg.Run(Options.GetFFmpegCommands());
+                    if (OutputType == ScreenRecordOutput.FFmpeg)
+                    {
+                        string commands = Options.GetFFmpegCommands();
+                        using IScreenRecordingSource source = Options.TakeVideoSource();
+                        source?.Start();
+                        ffmpeg.Run(commands);
+                    }
+                    else
+                    {
+                        OnRecordingStarted();
+                        RecordUsingCache();
+                    }
                 }
-                else
+                finally
                 {
-                    OnRecordingStarted();
-                    RecordUsingCache();
+                    IsRecording = false;
                 }
             }
-
-            IsRecording = false;
         }
 
         private void RecordUsingCache()
@@ -314,6 +323,7 @@ namespace ShareX.ScreenCaptureLib
 
         public void Dispose()
         {
+            Options?.DisposeVideoSource();
             if (ffmpeg != null)
             {
                 ffmpeg.Dispose();
