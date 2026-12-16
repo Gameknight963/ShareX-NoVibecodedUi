@@ -265,7 +265,7 @@ namespace ShareX.ScreenCaptureLib
 
                 if (!Options.FFmpeg.UseCustomCommands)
                 {
-                    txtCommandLinePreview.Text = Options.GetFFmpegArgs();
+                    txtCommandLinePreview.Text = GetPreviewArgs();
                 }
 
                 nudGIFBayerScale.Visible = Options.FFmpeg.GIFDither == FFmpegPaletteUseDither.bayer;
@@ -275,6 +275,18 @@ namespace ShareX.ScreenCaptureLib
         private async void FFmpegOptionsForm_Load(object sender, EventArgs e)
         {
             await LoadSettings();
+        }
+
+        private string GetPreviewArgs(bool isCustom = false)
+        {
+            try
+            {
+                return Options.GetFFmpegArgs(isCustom);
+            }
+            finally
+            {
+                Options.DisposeVideoSource();
+            }
         }
 
         private void cbUseCustomFFmpegPath_CheckedChanged(object sender, EventArgs e)
@@ -563,7 +575,7 @@ namespace ShareX.ScreenCaptureLib
             {
                 if (Options.FFmpeg.UseCustomCommands)
                 {
-                    txtCommandLinePreview.Text = Options.GetFFmpegArgs(true);
+                    txtCommandLinePreview.Text = GetPreviewArgs(true);
 
                     txtCommandLinePreview.Focus();
                     txtCommandLinePreview.SelectionStart = txtCommandLinePreview.TextLength;
@@ -571,7 +583,7 @@ namespace ShareX.ScreenCaptureLib
                 }
                 else
                 {
-                    txtCommandLinePreview.Text = Options.GetFFmpegArgs();
+                    txtCommandLinePreview.Text = GetPreviewArgs();
                 }
             }
         }
